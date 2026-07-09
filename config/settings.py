@@ -21,13 +21,21 @@ def env_list(name: str, default: str = "") -> list[str]:
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "dev-insecure-change-me")
 DEBUG = env_bool("DEBUG", default=True)
 
+# Host/CSRF config comes from PLAIN stored env vars (set on Railway), never from
+# Railway's computed reference vars. This project sits behind the railway-hibernate
+# gateway, whose API-triggered wake redeploy does NOT re-inject RAILWAY_PUBLIC_DOMAIN
+# — so relying on it would make the app fail its healthcheck the first time it's woken.
 ALLOWED_HOSTS = env_list("ALLOWED_HOSTS", "localhost,127.0.0.1")
 CSRF_TRUSTED_ORIGINS = env_list("CSRF_TRUSTED_ORIGINS")
 
-# Railway injects the public domain at runtime — wire it in automatically so we
-# never hardcode the deploy URL.
+# Railway's platform healthcheck always uses this Host; always allow it so the app
+# stays healthy across every deploy, including hibernate wake redeploys.
+if "healthcheck.railway.app" not in ALLOWED_HOSTS:
+    ALLOWED_HOSTS.append("healthcheck.railway.app")
+
+# Convenience for a normal (non-woken) deploy only — do NOT depend on it (see above).
 _railway_domain = os.environ.get("RAILWAY_PUBLIC_DOMAIN")
-if _railway_domain:
+if _railway_domain and _railway_domain not in ALLOWED_HOSTS:
     ALLOWED_HOSTS.append(_railway_domain)
     CSRF_TRUSTED_ORIGINS.append(f"https://{_railway_domain}")
 
@@ -78,10 +86,12 @@ USE_I18N = True
 USE_TZ = True
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
-# Security — Push Relay always runs behind Railway's TLS-terminating proxy in prod.
+# Security — Push Relay always runs behind a TLS-terminating proxy (Railway's edge,
+# and the hibernate gateway) that sets X-Forwarded-Proto. We trust that header for
+# request.is_secure() but do NOT force an app-level HTTPS redirect: the edge already
+# serves HTTPS (Web Push's secure-context requirement is met there), and an app-level
+# redirect risks bouncing the platform healthcheck on the gateway's wake redeploy.
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 if not DEBUG:
-    SECURE_SSL_REDIRECT = True
     SECURE_HSTS_SECONDS = 3600
-    SECURE_HSTS_INCLUDE_SUBDOMAINS = True
     SECURE_CONTENT_TYPE_NOSNIFF = True

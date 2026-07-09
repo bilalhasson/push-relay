@@ -1,0 +1,76 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: push_relay_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      # Test-only values. Real VAPID keys / send secrets are Railway env vars, never in CI.
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/push_relay_test
+      DJANGO_SECRET_KEY: ci-test-secret-not-for-production
+      DEBUG: "0"
+
+    steps:
+      - uses: actions/checkout@v6
+
+      # Pre-code phase (Phase D — design): there is no Django project yet, so the
+      # quality gates below have nothing to run. This step detects the project and
+      # short-circuits the job green until Phase 0 lands manage.py, at which point
+      # the gates activate automatically. Keeps CI green from the first commit.
+      - name: Detect Django project
+        id: detect
+        run: |
+          if [ -f manage.py ]; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::No manage.py yet (pre-code design phase) — skipping quality gates."
+          fi
+
+      - uses: actions/setup-python@v6
+        if: steps.detect.outputs.exists == 'true'
+        with:
+          python-version-file: .python-version
+          cache: pip
+
+      - name: Install dependencies
+        if: steps.detect.outputs.exists == 'true'
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]" || pip install -r requirements-dev.txt
+
+      - name: Lint (ruff)
+        if: steps.detect.outputs.exists == 'true'
+        run: ruff check .
+
+      - name: Format check (ruff)
+        if: steps.detect.outputs.exists == 'true'
+        run: ruff format --check .
+
+      - name: Django system checks
+        if: steps.detect.outputs.exists == 'true'
+        run: python manage.py check
+
+      - name: Tests (pytest)
+        if: steps.detect.outputs.exists == 'true'
+        run: pytest -q

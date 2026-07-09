@@ -1,0 +1,45 @@
+# --- Planning docs: internal working notes, kept local, never committed ---
+docs/plan/
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+dist/
+*.egg-info/
+.eggs/
+
+# --- Virtualenvs ---
+.venv/
+venv/
+env/
+ENV/
+
+# --- Django ---
+*.log
+local_settings.py
+db.sqlite3
+db.sqlite3-journal
+/staticfiles/
+/media/
+
+# --- Env & secrets (VAPID private key, send API keys live here in dev) ---
+.env
+.env.*
+!.env.example
+
+# --- Test / coverage / tooling caches ---
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+.coverage.*
+htmlcov/
+
+# --- OS / editor ---
+.DS_Store
+.idea/
+.vscode/

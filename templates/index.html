@@ -1,0 +1,160 @@
+{% load static %}<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Push Relay — enable browser notifications</title>
+  <meta name="description" content="A tiny Web Push service. Subscribe once; get notified in the browser, even with the tab closed. No app, no email.">
+
+  <link rel="icon" href="{% static 'favicon.svg' %}" type="image/svg+xml">
+
+  <meta name="theme-color" content="#F5F6F8" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0C1017" media="(prefers-color-scheme: dark)">
+
+  <!-- Open Graph / Twitter: og:image (1200x630 og.png) is exported + wired in the Phase 0 finalize step -->
+  <meta property="og:title" content="Push Relay — browser notifications, no app">
+  <meta property="og:description" content="Subscribe once; get notified in the browser, even with the tab closed.">
+  <meta property="og:type" content="website">
+  <meta name="twitter:card" content="summary_large_image">
+
+  <link rel="stylesheet" href="{% static 'app.css' %}">
+</head>
+<body>
+
+<header class="bar">
+  <div class="wrap bar__inner">
+    <span class="brand"><span class="sig" aria-hidden="true"></span>push-relay</span>
+    <a class="ghlink" href="https://github.com/bilalhasson/push-relay">View source ↗</a>
+  </div>
+</header>
+
+<!-- mock browser permission prompt — hidden until Phase 1 wires the real subscribe flow -->
+<div class="permchip" id="permPrompt" role="dialog" aria-label="Example browser permission prompt" aria-hidden="true">
+  <div class="pc__head">
+    <span class="pc__ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/></svg></span>
+    <span class="pc__t"><b>push-relay.up.railway.app</b><span>wants to show notifications</span></span>
+  </div>
+  <div class="pc__actions"><button type="button">Block</button><button type="button" class="allow">Allow</button></div>
+</div>
+
+<main>
+  <section class="hero">
+    <div class="wrap">
+      <div class="rings" aria-hidden="true"><span></span><span></span><span></span></div>
+      <div class="hero__glyph" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/>
+          <path d="M10.5 21a1.5 1.5 0 0 0 3 0"/>
+        </svg>
+      </div>
+      <p class="eyebrow">Web Push · no app · no email</p>
+      <h1>Notifications that reach you, even with the tab closed.</h1>
+      <p class="lede">Push Relay is a tiny notification service built on the open Web Push standard. Subscribe once and your browser gets the message — delivered straight from the server.</p>
+
+      <div class="card" id="card" data-state="idle">
+        <div class="card__top">
+          <span class="card__label">Browser notifications</span>
+          <span class="pill" id="statusPill"><span class="dot"></span><span id="statusText">Not subscribed</span></span>
+        </div>
+
+        <!-- supported + unsubscribed -->
+        <div class="panel" data-for="idle" data-active="true">
+          <h2>Turn on notifications</h2>
+          <p>Get a browser notification when something happens — no inbox, no install.</p>
+          <div class="field">
+            <label for="who">Notify this browser as</label>
+            <input id="who" type="text" value="bilal" autocomplete="off" spellcheck="false">
+          </div>
+          <button class="btn btn--primary" id="enableBtn" type="button" disabled>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.5 21a1.5 1.5 0 0 0 3 0"/></svg>
+            Enable notifications
+          </button>
+          <p class="statusline" id="swStatus" aria-live="polite">service worker: <b>registering…</b></p>
+        </div>
+
+        <!-- push unsupported -->
+        <div class="panel" data-for="unsupported">
+          <h2>Push isn’t available here</h2>
+          <p>This browser doesn’t expose the Web Push API, so notifications can’t be enabled on this device.</p>
+          <div class="note note--info"><b>On iPhone/iPad:</b> tap <b>Share → Add to Home Screen</b>, then open Push Relay from the home-screen icon (iOS 16.4+). <br><br><b>On desktop &amp; Android:</b> use Chrome, Firefox, or Edge.</div>
+          <p class="statusline">status: <b>unsupported</b> · Push API missing</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="block">
+    <div class="wrap">
+      <h2 class="htitle">How it works</h2>
+      <div class="steps">
+        <div class="step"><span class="step__n">01</span><div><h3>You subscribe</h3><p>You grant permission and the browser hands us a <code>PushSubscription</code> — an endpoint plus its encryption keys.</p></div></div>
+        <div class="step"><span class="step__n">02</span><div><h3>We store it</h3><p>The subscription is saved server-side, tied to your label. The private VAPID key never leaves the server.</p></div></div>
+        <div class="step"><span class="step__n">03</span><div><h3>We push</h3><p>The server encrypts a payload, signs it with VAPID, and the push service wakes your Service Worker — <b>even with the tab closed</b>.</p></div></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="block" style="padding-top:0">
+    <div class="wrap">
+      <div class="dev">
+        <p class="eyebrow">For your other apps</p>
+        <h2 class="htitle" style="text-align:left;font-size:1.4rem">One API call to notify yourself</h2>
+        <p>Point an uptime monitor, a cron job, or an RSS digest at Push Relay instead of sending email. One authenticated request:</p>
+        <pre class="code"><span class="c"># notify the browser subscribed as "bilal"</span>
+curl -X POST https://push-relay.up.railway.app<span class="k">/api/v1/send</span> \
+  -H <span class="k">"Authorization: Bearer $PUSH_RELAY_SEND_KEY"</span> \
+  -H "Content-Type: application/json" \
+  -d '{"label":"bilal","notification":{"title":"Site down","body":"api.example.com is not responding"}}'</pre>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">
+  <div class="wrap foot__inner">
+    <span>Push Relay — Web Push · Service Worker · VAPID</span>
+    <span>Walking skeleton · Phase 0</span>
+  </div>
+</footer>
+
+<script>
+  (function () {
+    var card = document.getElementById("card");
+    var panels = card.querySelectorAll(".panel");
+    var swStatus = document.getElementById("swStatus");
+
+    function show(state) {
+      panels.forEach(function (p) {
+        p.setAttribute("data-active", p.getAttribute("data-for") === state ? "true" : "false");
+      });
+      card.setAttribute("data-state", state);
+    }
+
+    // Feature-detect real Web Push support (drives the initial state honestly).
+    var supported =
+      "serviceWorker" in navigator &&
+      "PushManager" in window &&
+      "Notification" in window;
+    show(supported ? "idle" : "unsupported");
+
+    // Phase 0: register the Service Worker and report its real status.
+    // (The subscribe button is intentionally disabled until Phase 1 wires the Push API round-trip.)
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker
+        .register("/sw.js")
+        .then(function () {
+          return navigator.serviceWorker.ready;
+        })
+        .then(function () {
+          swStatus.innerHTML = "service worker: <b>active</b> · subscribing ships next";
+        })
+        .catch(function () {
+          swStatus.innerHTML = "service worker: <b>registration failed</b>";
+        });
+    } else if (supported === false) {
+      swStatus.innerHTML = "service worker: <b>unsupported</b>";
+    }
+  })();
+</script>
+</body>
+</html>

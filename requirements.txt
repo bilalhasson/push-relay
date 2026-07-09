@@ -1,0 +1,4 @@
+# Runtime dependencies (used by Railway/nixpacks). Dev tools live in requirements-dev.txt.
+Django>=5.1,<6
+gunicorn>=23
+whitenoise>=6.7

@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "push-relay"
+version = "0.1.0"
+description = "Self-hosted Web Push notification service (Service Worker + Push API + VAPID)"
+requires-python = ">=3.12"
+dependencies = [
+    "Django>=5.1,<6",
+    "gunicorn>=23",
+    "whitenoise>=6.7",
+]
+
+[project.optional-dependencies]
+dev = [
+    "ruff>=0.6",
+    "pytest>=8",
+    "pytest-django>=4.9",
+]
+
+[tool.setuptools]
+packages = ["config", "core"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "DJ"]
+
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "config.settings"
+python_files = ["tests.py", "test_*.py"]

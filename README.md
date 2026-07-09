@@ -8,7 +8,11 @@ mobile app.
 Built to be reusable personal infrastructure: an authenticated `send` API that other apps can call
 as their notification backend instead of sending email.
 
-> **Status:** in active development — currently in the design phase. Not yet deployable.
+> **Status:** in active development. The core loop works — a browser can subscribe and receive a
+> server-sent notification with the tab closed. Deployed on Railway over HTTPS.
+
+**Architecture:** see [`docs/architecture.md`](docs/architecture.md) for how it's built and how a
+notification travels from server to browser.
 
 ## Stack
 

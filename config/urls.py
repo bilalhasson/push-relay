@@ -7,4 +7,7 @@ urlpatterns = [
     path("healthz", views.healthz, name="healthz"),
     # Served at the origin root so the Service Worker's scope covers the whole site.
     path("sw.js", views.service_worker, name="service_worker"),
+    # --- API v1 ---
+    path("api/v1/vapid-public-key", views.vapid_public_key, name="vapid_public_key"),
+    path("api/v1/subscriptions", views.subscriptions, name="subscriptions"),
 ]

@@ -7,7 +7,18 @@ database use (subscriptions + Postgres arrive in Phase 1), so this stays minimal
 import os
 from pathlib import Path
 
+import dj_database_url
+
 BASE_DIR = Path(__file__).resolve().parent.parent
+
+# Load .env for local dev only (Railway injects env vars directly, so no .env there).
+_env_file = BASE_DIR / ".env"
+if _env_file.exists():
+    for _line in _env_file.read_text().splitlines():
+        _line = _line.strip()
+        if _line and not _line.startswith("#") and "=" in _line:
+            _k, _, _v = _line.partition("=")
+            os.environ.setdefault(_k.strip(), _v.strip())
 
 
 def env_bool(name: str, default: bool = False) -> bool:
@@ -40,9 +51,21 @@ if _railway_domain and _railway_domain not in ALLOWED_HOSTS:
     CSRF_TRUSTED_ORIGINS.append(f"https://{_railway_domain}")
 
 INSTALLED_APPS = [
+    # contenttypes + auth are required by DRF (it references AnonymousUser); we don't
+    # use accounts/admin/sessions, but the models must be installed.
+    "django.contrib.contenttypes",
+    "django.contrib.auth",
     "django.contrib.staticfiles",
+    "rest_framework",
     "core",
 ]
+
+# Single-user model: subscription endpoints are unauthenticated + same-origin (no session,
+# so no CSRF machinery needed). The authenticated send API arrives in Phase 4.
+REST_FRAMEWORK = {
+    "DEFAULT_AUTHENTICATION_CLASSES": [],
+    "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.AllowAny"],
+}
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
@@ -63,12 +86,12 @@ TEMPLATES = [
 
 WSGI_APPLICATION = "config.wsgi.application"
 
-# Phase 0 uses SQLite (no persistent data yet). Phase 1 swaps in Postgres via DATABASE_URL.
+# Postgres in prod/CI via DATABASE_URL; falls back to local SQLite when unset.
 DATABASES = {
-    "default": {
-        "ENGINE": "django.db.backends.sqlite3",
-        "NAME": BASE_DIR / "db.sqlite3",
-    }
+    "default": dj_database_url.config(
+        default=f"sqlite:///{BASE_DIR / 'db.sqlite3'}",
+        conn_max_age=600,
+    )
 }
 
 STATIC_URL = "static/"
@@ -95,3 +118,10 @@ SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 if not DEBUG:
     SECURE_HSTS_SECONDS = 3600
     SECURE_CONTENT_TYPE_NOSNIFF = True
+
+# --- Web Push / VAPID ---
+# PUBLIC key is sent to the browser (applicationServerKey). PRIVATE key + claims stay
+# server-side only. Private key format: base64url(DER PKCS8), loadable by py_vapid.
+VAPID_PUBLIC_KEY = os.environ.get("VAPID_PUBLIC_KEY", "")
+VAPID_PRIVATE_KEY = os.environ.get("VAPID_PRIVATE_KEY", "")
+VAPID_CLAIMS_SUB = os.environ.get("VAPID_CLAIMS_SUB", "mailto:admin@example.com")

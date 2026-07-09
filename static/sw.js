@@ -1,17 +1,45 @@
 /* Push Relay — Service Worker
- * Phase 0 (walking skeleton): registration only. It installs, activates, and
- * takes control of the page so we can prove the deploy + secure-context + SW
- * pipeline end to end. It does NOT handle push yet.
+ * Phase 1: registration + the push round-trip. Receives a push, shows a
+ * notification (works with the tab/browser closed), and focuses/opens the app
+ * on click.
  *
- * Phase 1 adds the 'push' event (showNotification) and 'notificationclick'.
+ * Rich payloads (image, actions, custom click URL) land in Phase 3.
  */
 
 self.addEventListener("install", function () {
-  // Activate this worker immediately instead of waiting for old tabs to close.
   self.skipWaiting();
 });
 
 self.addEventListener("activate", function (event) {
-  // Start controlling any already-open clients right away.
   event.waitUntil(self.clients.claim());
+});
+
+self.addEventListener("push", function (event) {
+  var data = {};
+  try {
+    data = event.data ? event.data.json() : {};
+  } catch (e) {
+    data = { title: "Push Relay", body: event.data ? event.data.text() : "" };
+  }
+
+  var title = data.title || "Push Relay";
+  var options = {
+    body: data.body || "",
+    icon: "/static/apple-touch-icon.png",
+    badge: "/static/favicon.svg",
+  };
+
+  event.waitUntil(self.registration.showNotification(title, options));
+});
+
+self.addEventListener("notificationclick", function (event) {
+  event.notification.close();
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(function (clientList) {
+      for (var i = 0; i < clientList.length; i++) {
+        if ("focus" in clientList[i]) return clientList[i].focus();
+      }
+      if (self.clients.openWindow) return self.clients.openWindow("/");
+    })
+  );
 });

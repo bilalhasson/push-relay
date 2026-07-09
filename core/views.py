@@ -3,6 +3,10 @@ from pathlib import Path
 from django.conf import settings
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import render
+from rest_framework.decorators import api_view
+from rest_framework.response import Response
+
+from .serializers import SubscriptionSerializer
 
 
 def index(request):
@@ -26,3 +30,18 @@ def service_worker(request):
     response["Service-Worker-Allowed"] = "/"
     response["Cache-Control"] = "no-cache"
     return response
+
+
+@api_view(["GET"])
+def vapid_public_key(request):
+    """The only VAPID key the client ever sees (applicationServerKey)."""
+    return Response({"publicKey": settings.VAPID_PUBLIC_KEY})
+
+
+@api_view(["POST"])
+def subscriptions(request):
+    """Save (upsert) a browser PushSubscription."""
+    serializer = SubscriptionSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    obj = serializer.save()
+    return Response({"id": obj.id, "label": obj.label}, status=201)

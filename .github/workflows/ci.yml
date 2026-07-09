@@ -9,9 +9,24 @@ jobs:
   quality:
     runs-on: ubuntu-latest
 
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: push_relay_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
     env:
-      # Test-only value. Real VAPID keys / send secrets are Railway env vars, never in CI.
-      # (Postgres + DATABASE_URL return in Phase 1 when subscriptions are stored.)
+      # Test-only values. Real VAPID keys / send secrets are Railway env vars, never in CI.
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/push_relay_test
       DJANGO_SECRET_KEY: ci-test-secret-not-for-production
       DEBUG: "1"
 

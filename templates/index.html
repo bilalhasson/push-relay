@@ -70,11 +70,35 @@
             <label for="who">Notify this browser as</label>
             <input id="who" type="text" value="bilal" autocomplete="off" spellcheck="false">
           </div>
-          <button class="btn btn--primary" id="enableBtn" type="button" disabled>
+          <button class="btn btn--primary" id="enableBtn" type="button">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.5 21a1.5 1.5 0 0 0 3 0"/></svg>
             Enable notifications
           </button>
           <p class="statusline" id="swStatus" aria-live="polite">service worker: <b>registering…</b></p>
+        </div>
+
+        <!-- subscribed -->
+        <div class="panel" data-for="subscribed">
+          <h2>You’re subscribed <span aria-hidden="true">🎉</span></h2>
+          <p>This browser will now get notifications as <b class="mono" id="subLabel">bilal</b> — even with the tab closed.</p>
+          <div class="note note--info">Trigger one from the server with <code>python manage.py send_test --label bilal</code> (the authenticated send API arrives in a later phase).</div>
+          <p class="statusline" aria-live="polite">status: <b>subscribed</b> · endpoint stored</p>
+        </div>
+
+        <!-- permission denied -->
+        <div class="panel" data-for="denied">
+          <h2>Notifications are blocked</h2>
+          <p>Your browser is set to block notifications for this site, so we can’t subscribe you yet.</p>
+          <div class="note note--warn"><b>To turn them back on:</b> open the site settings (the icon beside the address bar), set Notifications to <b>Allow</b>, then reload.</div>
+          <p class="statusline">status: <b>permission denied</b></p>
+        </div>
+
+        <!-- error -->
+        <div class="panel" data-for="error">
+          <h2>That didn’t work</h2>
+          <p id="errorMsg">Something went wrong enabling notifications. Please try again.</p>
+          <button class="btn btn--primary" id="retryBtn" type="button">Try again</button>
+          <p class="statusline">status: <b>error</b></p>
         </div>
 
         <!-- push unsupported -->
@@ -127,6 +151,9 @@ curl -X POST https://push-relay.up.railway.app<span class="k">/api/v1/send</span
     var card = document.getElementById("card");
     var panels = card.querySelectorAll(".panel");
     var swStatus = document.getElementById("swStatus");
+    var enableBtn = document.getElementById("enableBtn");
+    var retryBtn = document.getElementById("retryBtn");
+    var whoInput = document.getElementById("who");
 
     function show(state) {
       panels.forEach(function (p) {
@@ -135,30 +162,79 @@ curl -X POST https://push-relay.up.railway.app<span class="k">/api/v1/send</span
       card.setAttribute("data-state", state);
     }
 
-    // Feature-detect real Web Push support (drives the initial state honestly).
-    var supported =
-      "serviceWorker" in navigator &&
-      "PushManager" in window &&
-      "Notification" in window;
-    show(supported ? "idle" : "unsupported");
-
-    // Phase 0: register the Service Worker and report its real status.
-    // (The subscribe button is intentionally disabled until Phase 1 wires the Push API round-trip.)
-    if ("serviceWorker" in navigator) {
-      navigator.serviceWorker
-        .register("/sw.js")
-        .then(function () {
-          return navigator.serviceWorker.ready;
-        })
-        .then(function () {
-          swStatus.innerHTML = "service worker: <b>active</b> · subscribing ships next";
-        })
-        .catch(function () {
-          swStatus.innerHTML = "service worker: <b>registration failed</b>";
-        });
-    } else if (supported === false) {
-      swStatus.innerHTML = "service worker: <b>unsupported</b>";
+    function fail(message) {
+      document.getElementById("errorMsg").textContent = message;
+      show("error");
     }
+
+    // base64url VAPID key -> Uint8Array (the format applicationServerKey requires).
+    function urlB64ToUint8Array(base64) {
+      var padding = "=".repeat((4 - (base64.length % 4)) % 4);
+      var b64 = (base64 + padding).replace(/-/g, "+").replace(/_/g, "/");
+      var raw = atob(b64);
+      var out = new Uint8Array(raw.length);
+      for (var i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+      return out;
+    }
+
+    var supported =
+      "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+
+    if (!supported) {
+      show("unsupported");
+      return;
+    }
+
+    show("idle");
+    var swReady = navigator.serviceWorker
+      .register("/sw.js")
+      .then(function () {
+        return navigator.serviceWorker.ready;
+      })
+      .then(function (reg) {
+        swStatus.innerHTML = "service worker: <b>active</b>";
+        return reg;
+      })
+      .catch(function () {
+        swStatus.innerHTML = "service worker: <b>registration failed</b>";
+        throw new Error("sw");
+      });
+
+    async function subscribe() {
+      enableBtn.disabled = true;
+      try {
+        var permission = await Notification.requestPermission();
+        if (permission === "denied") return show("denied");
+        if (permission !== "granted") return; // dismissed — stay on idle
+
+        var reg = await swReady;
+        var keyResp = await fetch("/api/v1/vapid-public-key");
+        var publicKey = (await keyResp.json()).publicKey;
+
+        var subscription = await reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlB64ToUint8Array(publicKey),
+        });
+
+        var label = (whoInput.value || "bilal").trim();
+        var save = await fetch("/api/v1/subscriptions", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ label: label, subscription: subscription.toJSON() }),
+        });
+        if (!save.ok) throw new Error("save failed (" + save.status + ")");
+
+        document.getElementById("subLabel").textContent = label;
+        show("subscribed");
+      } catch (err) {
+        fail("Couldn’t enable notifications: " + (err && err.message ? err.message : err));
+      } finally {
+        enableBtn.disabled = false;
+      }
+    }
+
+    enableBtn.addEventListener("click", subscribe);
+    if (retryBtn) retryBtn.addEventListener("click", function () { show("idle"); });
   })();
 </script>
 </body>

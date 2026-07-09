@@ -1,0 +1,41 @@
+"""Server-side Web Push sending.
+
+Kept as a standalone service (not in a view) so the on-request send, the dev
+management command, and — later — a Celery task and the authenticated send API
+can all reuse the exact same path.
+"""
+
+import json
+
+from django.conf import settings
+from pywebpush import WebPushException, webpush
+
+from .models import Subscription
+
+
+def send_to_subscription(subscription: Subscription, notification: dict) -> str:
+    """Send one notification. Returns "sent", "removed" (dead sub, deleted), or "failed"."""
+    try:
+        webpush(
+            subscription_info=subscription.as_subscription_info(),
+            data=json.dumps(notification),
+            vapid_private_key=settings.VAPID_PRIVATE_KEY,
+            # Fresh claims dict per call: pywebpush mutates it (adds aud/exp per endpoint).
+            vapid_claims={"sub": settings.VAPID_CLAIMS_SUB},
+        )
+        return "sent"
+    except WebPushException as exc:
+        status = getattr(getattr(exc, "response", None), "status_code", None)
+        if status in (404, 410):
+            # Subscription expired / gone — clean it up so we never retry it.
+            subscription.delete()
+            return "removed"
+        return "failed"
+
+
+def send_to_label(label: str, notification: dict) -> dict:
+    """Send to every live subscription for a label. Returns per-outcome counts."""
+    counts = {"sent": 0, "removed": 0, "failed": 0}
+    for subscription in Subscription.objects.filter(label=label):
+        counts[send_to_subscription(subscription, notification)] += 1
+    return counts

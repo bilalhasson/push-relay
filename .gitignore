@@ -1,6 +1,9 @@
 # --- Planning docs: internal working notes, kept local, never committed ---
 docs/plan/
 
+# --- Claude Code local config — keep local, never commit ---
+CLAUDE.md
+
 # --- Python ---
 __pycache__/
 *.py[cod]

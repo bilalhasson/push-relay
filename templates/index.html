@@ -7,15 +7,20 @@
   <meta name="description" content="A tiny Web Push service. Subscribe once; get notified in the browser, even with the tab closed. No app, no email.">
 
   <link rel="icon" href="{% static 'favicon.svg' %}" type="image/svg+xml">
+  <link rel="icon" href="{% static 'favicon.ico' %}" sizes="any">
+  <link rel="apple-touch-icon" href="{% static 'apple-touch-icon.png' %}">
 
   <meta name="theme-color" content="#F5F6F8" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#0C1017" media="(prefers-color-scheme: dark)">
 
-  <!-- Open Graph / Twitter: og:image (1200x630 og.png) is exported + wired in the Phase 0 finalize step -->
+  <!-- Open Graph / Twitter (absolute URLs — scrapers require them) -->
   <meta property="og:title" content="Push Relay — browser notifications, no app">
   <meta property="og:description" content="Subscribe once; get notified in the browser, even with the tab closed.">
   <meta property="og:type" content="website">
+  <meta property="og:url" content="{{ request.scheme }}://{{ request.get_host }}{{ request.path }}">
+  <meta property="og:image" content="{{ request.scheme }}://{{ request.get_host }}{% static 'og.png' %}">
   <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="{{ request.scheme }}://{{ request.get_host }}{% static 'og.png' %}">
 
   <link rel="stylesheet" href="{% static 'app.css' %}">
 </head>

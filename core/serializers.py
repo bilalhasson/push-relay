@@ -24,6 +24,10 @@ class NotificationSchema(serializers.Serializer):
         required=False,
         help_text="Up to two action buttons: [{action, title, icon?}].",
     )
+    actionUrls = serializers.DictField(
+        required=False,
+        help_text="Per-action click targets, {action: url}. Falls back to url for the body click.",
+    )
 
 
 class PushKeysSchema(serializers.Serializer):

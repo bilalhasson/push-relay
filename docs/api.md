@@ -41,6 +41,7 @@ Deliver a notification to **every** live subscription for a `label`.
 | `notification.url` | | click-to-open URL (defaults to `/`) |
 | `notification.icon` / `badge` / `image` | | asset URLs (`image` Chrome/Android only) |
 | `notification.actions` | | `[{ "action", "title" }]` — buttons (Chrome/Firefox/Edge; ignored on Safari) |
+| `notification.actionUrls` | | `{ "<action>": "<url>" }` — per-button click target; falls back to `url` |
 | `notification.tag` | | collapse key (a new one with the same tag replaces the old) |
 | `ttl` | | seconds the push service should retry (transport) |
 | `urgency` | | `very-low` \| `low` \| `normal` \| `high` (transport) |

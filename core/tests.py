@@ -1,8 +1,10 @@
 import json
 import os
 from datetime import timedelta
+from pathlib import Path
 from unittest.mock import patch
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.management import call_command
 from django.test import SimpleTestCase, TestCase, override_settings
@@ -29,6 +31,18 @@ class SkeletonTests(SimpleTestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn("javascript", response["Content-Type"])
         self.assertEqual(response["Service-Worker-Allowed"], "/")
+
+    def test_service_worker_uses_raster_icon_and_badge(self):
+        # Badge must be a raster PNG (Chrome/Android won't render an SVG badge).
+        sw = self.client.get("/sw.js").content.decode()
+        self.assertIn("/static/icon-192.png", sw)
+        self.assertIn("/static/badge-72.png", sw)
+        self.assertNotIn('badge: data.badge || "/static/favicon.svg"', sw)
+
+    def test_notification_icon_assets_exist(self):
+        base = Path(settings.BASE_DIR) / "static"
+        for asset in ("icon-192.png", "badge-72.png"):
+            self.assertTrue((base / asset).is_file(), f"missing static/{asset}")
 
     def test_keys_page_renders(self):
         response = self.client.get("/keys")
@@ -192,14 +206,29 @@ class SendServiceTests(TestCase):
     def test_forwards_rich_payload_and_transport(self, mock_webpush):
         services.send_to_label(
             "bilal",
-            {"title": "t", "body": "b", "url": "/go", "icon": "/i.png"},
+            {
+                "title": "t",
+                "body": "b",
+                "url": "/go",
+                "icon": "/i.png",
+                "badge": "/b.png",
+                "image": "/hero.png",
+                "actions": [{"action": "view", "title": "View"}],
+                "actionUrls": {"view": "/go/view"},
+            },
             ttl=120,
             urgency="high",
         )
         _, kwargs = mock_webpush.call_args
         data = json.loads(kwargs["data"])
         self.assertEqual(data["url"], "/go")
+        # icon / badge / image are forwarded verbatim for the Service Worker to render.
         self.assertEqual(data["icon"], "/i.png")
+        self.assertEqual(data["badge"], "/b.png")
+        self.assertEqual(data["image"], "/hero.png")
+        # actions + per-action click targets pass through for notificationclick to route.
+        self.assertEqual(data["actions"], [{"action": "view", "title": "View"}])
+        self.assertEqual(data["actionUrls"], {"view": "/go/view"})
         self.assertEqual(kwargs["ttl"], 120)
         self.assertEqual(kwargs["headers"], {"Urgency": "high"})
 

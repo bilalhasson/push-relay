@@ -23,8 +23,9 @@ self.addEventListener("push", function (event) {
   var title = data.title || "Push Relay";
   var options = {
     body: data.body || "",
-    icon: data.icon || "/static/apple-touch-icon.png",
-    badge: data.badge || "/static/favicon.svg",
+    icon: data.icon || "/static/icon-192.png",
+    // Badge is a monochrome silhouette (Chrome/Android use its alpha only) — must be a raster PNG.
+    badge: data.badge || "/static/badge-72.png",
     // Carry the click target(s) into the notification so notificationclick can use them.
     data: { url: data.url || "/", actionUrls: data.actionUrls || {} },
   };

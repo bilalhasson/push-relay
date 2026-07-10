@@ -140,3 +140,8 @@ if not DEBUG:
 VAPID_PUBLIC_KEY = os.environ.get("VAPID_PUBLIC_KEY", "")
 VAPID_PRIVATE_KEY = os.environ.get("VAPID_PRIVATE_KEY", "")
 VAPID_CLAIMS_SUB = os.environ.get("VAPID_CLAIMS_SUB", "mailto:admin@example.com")
+
+# --- Send API auth (Phase 4) ---
+# Static bearer key other apps present to POST /api/v1/send. Server-side only.
+# Empty → the send API rejects everything (fail closed).
+PUSH_RELAY_SEND_KEY = os.environ.get("PUSH_RELAY_SEND_KEY", "")

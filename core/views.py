@@ -3,11 +3,14 @@ from pathlib import Path
 from django.conf import settings
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import render
-from rest_framework.decorators import api_view
+from rest_framework.decorators import api_view, authentication_classes, permission_classes
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
+from .authentication import SendKeyAuthentication
 from .models import Subscription
-from .serializers import SubscriptionSerializer
+from .serializers import SendSerializer, SubscriptionSerializer
+from .services import send_to_label
 
 
 def index(request):
@@ -54,3 +57,23 @@ def subscriptions(request):
     serializer.is_valid(raise_exception=True)
     obj = serializer.save()
     return Response({"id": obj.id, "label": obj.label}, status=201)
+
+
+@api_view(["POST"])
+@authentication_classes([SendKeyAuthentication])
+@permission_classes([IsAuthenticated])
+def send(request):
+    """Authenticated send: deliver a notification to every subscription for a label.
+
+    Other apps call this with ``Authorization: Bearer <PUSH_RELAY_SEND_KEY>``.
+    """
+    serializer = SendSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    data = serializer.validated_data
+    result = send_to_label(
+        data["label"],
+        data["notification"],
+        ttl=data.get("ttl"),
+        urgency=data.get("urgency"),
+    )
+    return Response(result, status=202)

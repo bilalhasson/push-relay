@@ -143,6 +143,53 @@ class SendServiceTests(TestCase):
         self.assertEqual(kwargs["headers"], {"Urgency": "high"})
 
 
+@override_settings(PUSH_RELAY_SEND_KEY="test-send-key")
+class SendApiTests(TestCase):
+    def _body(self):
+        return {"label": "bilal", "notification": {"title": "Hi", "body": "there"}}
+
+    def test_requires_key(self):
+        r = self.client.post("/api/v1/send", data=self._body(), content_type="application/json")
+        self.assertEqual(r.status_code, 401)
+
+    def test_rejects_wrong_key(self):
+        r = self.client.post(
+            "/api/v1/send",
+            data=self._body(),
+            content_type="application/json",
+            HTTP_AUTHORIZATION="Bearer wrong",
+        )
+        self.assertEqual(r.status_code, 401)
+
+    @patch("core.services.webpush")
+    def test_valid_key_sends(self, mock_webpush):
+        Subscription.objects.create(
+            label="bilal", endpoint="https://push.example/s", p256dh="p", auth="a"
+        )
+        r = self.client.post(
+            "/api/v1/send",
+            data={
+                "label": "bilal",
+                "notification": {"title": "Hi", "body": "b"},
+                "urgency": "high",
+            },
+            content_type="application/json",
+            HTTP_AUTHORIZATION="Bearer test-send-key",
+        )
+        self.assertEqual(r.status_code, 202)
+        self.assertEqual(r.json()["sent"], 1)
+        mock_webpush.assert_called_once()
+
+    def test_valid_key_invalid_payload(self):
+        r = self.client.post(
+            "/api/v1/send",
+            data={"label": "bilal", "notification": {"body": "no title"}},
+            content_type="application/json",
+            HTTP_AUTHORIZATION="Bearer test-send-key",
+        )
+        self.assertEqual(r.status_code, 400)
+
+
 class SeedAdminTests(TestCase):
     def test_creates_admin_when_password_set(self):
         user_model = get_user_model()

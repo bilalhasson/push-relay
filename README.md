@@ -12,7 +12,8 @@ as their notification backend instead of sending email.
 > server-sent notification with the tab closed. Deployed on Railway over HTTPS.
 
 **Architecture:** see [`docs/architecture.md`](docs/architecture.md) for how it's built and how a
-notification travels from server to browser.
+notification travels from server to browser. **API:** [`docs/api.md`](docs/api.md) — how other apps
+send notifications through Push Relay.
 
 ## Stack
 

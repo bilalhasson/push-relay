@@ -12,4 +12,5 @@ urlpatterns = [
     # --- API v1 ---
     path("api/v1/vapid-public-key", views.vapid_public_key, name="vapid_public_key"),
     path("api/v1/subscriptions", views.subscriptions, name="subscriptions"),
+    path("api/v1/send", views.send, name="send"),
 ]

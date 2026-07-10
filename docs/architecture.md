@@ -118,12 +118,14 @@ All API routes are under `/api/v1/` so the contract can evolve.
 | `/healthz` | GET | Liveness probe (`{"status":"ok"}`) |
 | `/sw.js` | GET | Service Worker, served at the **origin root** (`Service-Worker-Allowed: /`) so its scope covers the whole site |
 | `/api/v1/vapid-public-key` | GET | The only VAPID key the client sees |
-| `/api/v1/subscriptions` | POST | Save (upsert) a `PushSubscription` |
+| `/api/v1/subscriptions` | POST / DELETE | Save (upsert) a `PushSubscription`; DELETE `{endpoint}` unsubscribes (idempotent → 204) |
+| `/admin/` | GET | Django admin — inspect/manage `Subscription` rows |
 
 **Auth model (today):** single-user. Subscriptions are keyed to a string `label`; there are no
 accounts. The subscription endpoints are unauthenticated and same-origin (DRF configured with no
-authentication classes, so no session/CSRF machinery). The **authenticated** "send to label X" API
-for other apps arrives in a later phase (static API key).
+authentication classes, so no session/CSRF machinery); the Django admin uses its own session
+auth + CSRF, and its `admin` superuser is seeded from `ADMIN_PASSWORD` (see `seed_admin`). The
+**authenticated** "send to label X" API for other apps arrives in a later phase (static API key).
 
 ## Client
 
@@ -163,12 +165,34 @@ it when idle to keep hosting cheap — irrelevant to the app code beyond the hos
 — no real network in CI). GitHub Actions runs `ruff check`, `ruff format --check`,
 `manage.py check`, and `pytest` against a Postgres service on every push and PR.
 
+## Browser support & limitations
+
+Web Push behaves differently per browser, and the protocol gives the sender little visibility.
+Push Relay builds the full feature set and **degrades gracefully** rather than promising uniform
+behaviour:
+
+- **`actions` (buttons) and `image`:** rendered on Chrome / Firefox / Edge; **ignored by Safari**
+  (macOS/iOS/WebKit). Safari users fall back to the notification body click → the same
+  click-to-open URL, which works everywhere.
+- **`icon` / sound on Safari:** Safari shows the site's icon (not a custom per-notification icon)
+  and sound isn't payload-controllable — both are Safari/OS behaviours we can't override.
+- **No delivery or read receipt.** The server only learns the push service **accepted** the
+  message (HTTP `201`). Whether it's *displayed* is out of our control — browser extensions
+  (ad-blockers/privacy tools), OS **Focus / Do-Not-Disturb**, and "quieter messaging" can all
+  suppress it silently, with nothing reported back.
+- **Best-effort suppression detection.** After subscribe, the client runs a self-test (silent
+  `showNotification` → `getNotifications()`); if the notification wasn't created it shows a
+  "notifications look blocked" warning. This catches *creation-level* suppression (the common
+  extension case) but **not** an already-created notification hidden by Focus/DND.
+- **iOS:** Web Push only works for sites added to the Home Screen as a PWA (iOS 16.4+); plain
+  Safari tabs are unsupported. Push Relay targets desktop + Android Chrome/Firefox/Edge.
+
 ## Not built yet (roadmap)
 
-- **Subscription lifecycle:** unsubscribe endpoint, `pushsubscriptionchange` re-subscribe,
-  multi-device UX. (Server-side 410/404 cleanup already exists.)
-- **Rich payload:** icon/badge, click-to-open URL, action buttons, TTL/urgency. (Note: Safari
-  ignores the notification `icon` and can't be sound-controlled via the payload.)
 - **Authenticated send API:** `POST /api/v1/send` behind a static API key — what makes this
-  reusable infrastructure.
+  reusable infrastructure (and the real production send trigger).
 - **Scheduling & a real consumer:** Celery + Redis for delayed sends; wire an existing app in.
+
+*(Done: the subscribe→send→receive loop, subscription lifecycle — unsubscribe / on-load self-heal /
+`pushsubscriptionchange` / multi-device, and the rich notification payload — icon/badge/image/
+click-to-open URL/actions/TTL/urgency + the suppression self-test.)*

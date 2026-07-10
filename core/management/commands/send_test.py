@@ -1,3 +1,5 @@
+import json
+
 from django.core.management.base import BaseCommand
 
 from core.services import send_to_label
@@ -10,10 +12,28 @@ class Command(BaseCommand):
         parser.add_argument("--label", default="bilal")
         parser.add_argument("--title", default="Push Relay")
         parser.add_argument("--body", default="It works — your first notification, delivered.")
+        parser.add_argument("--url", default=None, help="click-to-open URL")
+        parser.add_argument("--icon", default=None)
+        parser.add_argument("--tag", default=None, help="collapse key")
+        parser.add_argument(
+            "--actions",
+            default=None,
+            help='JSON array, e.g. \'[{"action":"open","title":"Open"}]\'',
+        )
+        parser.add_argument("--ttl", type=int, default=None)
+        parser.add_argument(
+            "--urgency", default=None, choices=["very-low", "low", "normal", "high"]
+        )
 
     def handle(self, *args, **options):
+        notification = {"title": options["title"], "body": options["body"]}
+        for key in ("url", "icon", "tag"):
+            if options[key]:
+                notification[key] = options[key]
+        if options["actions"]:
+            notification["actions"] = json.loads(options["actions"])
+
         result = send_to_label(
-            options["label"],
-            {"title": options["title"], "body": options["body"]},
+            options["label"], notification, ttl=options["ttl"], urgency=options["urgency"]
         )
         self.stdout.write(self.style.SUCCESS(f"Sent to '{options['label']}': {result}"))

@@ -1,8 +1,7 @@
 /* Push Relay — Service Worker
  * Phase 1: registration + the push round-trip (showNotification with the tab closed).
  * Phase 2: best-effort re-subscribe when the browser rotates the subscription.
- *
- * Rich payloads (image, actions, custom click URL) land in Phase 3.
+ * Phase 3: rich payload (icon/badge/image/actions/tag) + click-to-open URL.
  */
 
 self.addEventListener("install", function () {
@@ -24,21 +23,40 @@ self.addEventListener("push", function (event) {
   var title = data.title || "Push Relay";
   var options = {
     body: data.body || "",
-    icon: "/static/apple-touch-icon.png",
-    badge: "/static/favicon.svg",
+    icon: data.icon || "/static/apple-touch-icon.png",
+    badge: data.badge || "/static/favicon.svg",
+    // Carry the click target(s) into the notification so notificationclick can use them.
+    data: { url: data.url || "/", actionUrls: data.actionUrls || {} },
   };
+  if (data.tag) options.tag = data.tag;
+  if (data.image) options.image = data.image; // Chrome/Android; ignored elsewhere
+  if (Array.isArray(data.actions)) options.actions = data.actions; // ignored on Safari
 
   event.waitUntil(self.registration.showNotification(title, options));
 });
 
 self.addEventListener("notificationclick", function (event) {
   event.notification.close();
+  var d = event.notification.data || {};
+  var url = (d.actionUrls && d.actionUrls[event.action]) || d.url || "/";
+  var target = new URL(url, self.location.origin).href;
+
   event.waitUntil(
-    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(function (clientList) {
-      for (var i = 0; i < clientList.length; i++) {
-        if ("focus" in clientList[i]) return clientList[i].focus();
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(function (list) {
+      for (var i = 0; i < list.length; i++) {
+        var client = list[i];
+        if ("focus" in client) {
+          if (client.url !== target && client.navigate) {
+            try {
+              client.navigate(target);
+            } catch (e) {
+              /* cross-origin or unsupported — just focus */
+            }
+          }
+          return client.focus();
+        }
       }
-      if (self.clients.openWindow) return self.clients.openWindow("/");
+      if (self.clients.openWindow) return self.clients.openWindow(target);
     })
   );
 });

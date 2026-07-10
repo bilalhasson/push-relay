@@ -1,3 +1,4 @@
+import json
 import os
 from unittest.mock import patch
 
@@ -125,6 +126,21 @@ class SendServiceTests(TestCase):
         counts = services.send_to_label("bilal", {"title": "t", "body": "b"})
         self.assertEqual(counts["removed"], 1)
         self.assertFalse(Subscription.objects.filter(pk=self.sub.pk).exists())
+
+    @patch("core.services.webpush")
+    def test_forwards_rich_payload_and_transport(self, mock_webpush):
+        services.send_to_label(
+            "bilal",
+            {"title": "t", "body": "b", "url": "/go", "icon": "/i.png"},
+            ttl=120,
+            urgency="high",
+        )
+        _, kwargs = mock_webpush.call_args
+        data = json.loads(kwargs["data"])
+        self.assertEqual(data["url"], "/go")
+        self.assertEqual(data["icon"], "/i.png")
+        self.assertEqual(kwargs["ttl"], 120)
+        self.assertEqual(kwargs["headers"], {"Urgency": "high"})
 
 
 class SeedAdminTests(TestCase):

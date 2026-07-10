@@ -13,8 +13,20 @@ from pywebpush import WebPushException, webpush
 from .models import Subscription
 
 
-def send_to_subscription(subscription: Subscription, notification: dict) -> str:
-    """Send one notification. Returns "sent", "removed" (dead sub, deleted), or "failed"."""
+def send_to_subscription(
+    subscription: Subscription,
+    notification: dict,
+    *,
+    ttl: int | None = None,
+    urgency: str | None = None,
+) -> str:
+    """Send one notification. Returns "sent", "removed" (dead sub, deleted), or "failed".
+
+    ``notification`` is forwarded verbatim as the JSON payload (title, body, icon, badge,
+    image, url, actions, tag …) — the Service Worker decides how to render it. ``ttl`` and
+    ``urgency`` are Web Push transport controls, not payload.
+    """
+    headers = {"Urgency": urgency} if urgency else None
     try:
         webpush(
             subscription_info=subscription.as_subscription_info(),
@@ -22,6 +34,8 @@ def send_to_subscription(subscription: Subscription, notification: dict) -> str:
             vapid_private_key=settings.VAPID_PRIVATE_KEY,
             # Fresh claims dict per call: pywebpush mutates it (adds aud/exp per endpoint).
             vapid_claims={"sub": settings.VAPID_CLAIMS_SUB},
+            ttl=ttl if ttl is not None else 0,
+            headers=headers,
         )
         return "sent"
     except WebPushException as exc:
@@ -33,9 +47,11 @@ def send_to_subscription(subscription: Subscription, notification: dict) -> str:
         return "failed"
 
 
-def send_to_label(label: str, notification: dict) -> dict:
+def send_to_label(
+    label: str, notification: dict, *, ttl: int | None = None, urgency: str | None = None
+) -> dict:
     """Send to every live subscription for a label. Returns per-outcome counts."""
     counts = {"sent": 0, "removed": 0, "failed": 0}
     for subscription in Subscription.objects.filter(label=label):
-        counts[send_to_subscription(subscription, notification)] += 1
+        counts[send_to_subscription(subscription, notification, ttl=ttl, urgency=urgency)] += 1
     return counts

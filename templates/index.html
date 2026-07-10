@@ -94,6 +94,18 @@
           <p class="statusline">status: <b>permission denied</b></p>
         </div>
 
+        <!-- subscribed, but a self-test says the notification didn't display -->
+        <div class="panel" data-for="blocked">
+          <h2>Subscribed — but notifications look blocked</h2>
+          <p>You’re subscribed, but a test notification didn’t appear. Something on this device is hiding notifications from this site.</p>
+          <div class="note note--warn"><b>Usual causes:</b> an ad-blocker / privacy extension (a per-site allowlist often doesn’t cover notification blocking — turn off its <i>notifications / annoyances</i> filter), Focus / Do-Not-Disturb, or the browser’s notification settings.</div>
+          <details class="help"><summary>How to check</summary>
+            <ol><li>Extensions: disable notification/annoyance blocking (or fully allow this site).</li><li>macOS/Windows: turn off Focus / Do-Not-Disturb.</li><li>Browser: settings → Notifications → allow this site; avoid “quieter messaging”.</li></ol>
+          </details>
+          <button class="btn btn--primary" id="retestBtn" type="button" style="margin-top:var(--s5)">Test again</button>
+          <p class="statusline">status: <b>subscribed</b> · display blocked?</p>
+        </div>
+
         <!-- error -->
         <div class="panel" data-for="error">
           <h2>That didn’t work</h2>
@@ -155,6 +167,7 @@ curl -X POST https://push-relay.up.railway.app<span class="k">/api/v1/send</span
     var enableBtn = document.getElementById("enableBtn");
     var disableBtn = document.getElementById("disableBtn");
     var retryBtn = document.getElementById("retryBtn");
+    var retestBtn = document.getElementById("retestBtn");
     var whoInput = document.getElementById("who");
     var statusPill = document.getElementById("statusPill");
     var statusText = document.getElementById("statusText");
@@ -167,6 +180,7 @@ curl -X POST https://push-relay.up.railway.app<span class="k">/api/v1/send</span
       idle: { text: "Not subscribed", tone: "" },
       subscribed: { text: "Subscribed", tone: "live" },
       denied: { text: "Blocked", tone: "warn" },
+      blocked: { text: "Display blocked?", tone: "warn" },
       unsupported: { text: "Unsupported", tone: "warn" },
       error: { text: "Error", tone: "danger" },
     };
@@ -237,6 +251,27 @@ curl -X POST https://push-relay.up.railway.app<span class="k">/api/v1/send</span
       show("subscribed");
     }
 
+    // Best-effort check for a device silently suppressing notifications (ad-blocker,
+    // Focus/DND, browser setting). Show a silent test notification, then confirm it actually
+    // appeared via getNotifications(); if it didn't, the display is being blocked at creation.
+    // (Won't catch an OS that hides an already-created notification — an honest limitation.)
+    async function displayWorks(reg) {
+      try {
+        await reg.showNotification("Push Relay", {
+          tag: "pr-selftest",
+          body: "Checking notifications…",
+          silent: true,
+        });
+        var shown = await reg.getNotifications({ tag: "pr-selftest" });
+        shown.forEach(function (n) {
+          n.close();
+        });
+        return shown.length > 0;
+      } catch (e) {
+        return true; // never false-alarm on an unexpected error
+      }
+    }
+
     async function subscribe() {
       enableBtn.disabled = true;
       try {
@@ -251,6 +286,7 @@ curl -X POST https://push-relay.up.railway.app<span class="k">/api/v1/send</span
         await saveSubscription(subscription.toJSON(), label);
         rememberLabel(label);
         showSubscribed(label);
+        if (!(await displayWorks(reg))) show("blocked");
       } catch (err) {
         fail("Couldn’t enable notifications: " + (err && err.message ? err.message : err));
       } finally {
@@ -316,6 +352,15 @@ curl -X POST https://push-relay.up.railway.app<span class="k">/api/v1/send</span
     enableBtn.addEventListener("click", subscribe);
     if (disableBtn) disableBtn.addEventListener("click", unsubscribe);
     if (retryBtn) retryBtn.addEventListener("click", function () { show("idle"); });
+    if (retestBtn)
+      retestBtn.addEventListener("click", async function () {
+        try {
+          var reg = await swReady;
+          show((await displayWorks(reg)) ? "subscribed" : "blocked");
+        } catch (e) {
+          /* ignore */
+        }
+      });
 
     // The SW re-subscribed after a browser-initiated rotation — persist the new endpoint.
     navigator.serviceWorker.addEventListener("message", function (event) {

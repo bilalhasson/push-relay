@@ -6,6 +6,7 @@ from django.shortcuts import render
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
+from .models import Subscription
 from .serializers import SubscriptionSerializer
 
 
@@ -38,9 +39,17 @@ def vapid_public_key(request):
     return Response({"publicKey": settings.VAPID_PUBLIC_KEY})
 
 
-@api_view(["POST"])
+@api_view(["POST", "DELETE"])
 def subscriptions(request):
-    """Save (upsert) a browser PushSubscription."""
+    """Save (upsert) a browser PushSubscription, or remove one (unsubscribe)."""
+    if request.method == "DELETE":
+        endpoint = (request.data or {}).get("endpoint")
+        if not endpoint:
+            return Response({"detail": "endpoint is required"}, status=400)
+        # Idempotent: removing an unknown/already-removed endpoint still returns 204.
+        Subscription.objects.filter(endpoint=endpoint).delete()
+        return Response(status=204)
+
     serializer = SubscriptionSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
     obj = serializer.save()

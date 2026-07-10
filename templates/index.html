@@ -82,6 +82,7 @@
           <h2>You’re subscribed <span aria-hidden="true">🎉</span></h2>
           <p>This browser will now get notifications as <b class="mono" id="subLabel">bilal</b> — even with the tab closed.</p>
           <div class="note note--info">Trigger one from the server with <code>python manage.py send_test --label bilal</code> (the authenticated send API arrives in a later phase).</div>
+          <button class="btn btn--ghost" id="disableBtn" type="button" style="width:100%">Turn off notifications</button>
           <p class="statusline" aria-live="polite">status: <b>subscribed</b> · endpoint stored</p>
         </div>
 
@@ -152,14 +153,33 @@ curl -X POST https://push-relay.up.railway.app<span class="k">/api/v1/send</span
     var panels = card.querySelectorAll(".panel");
     var swStatus = document.getElementById("swStatus");
     var enableBtn = document.getElementById("enableBtn");
+    var disableBtn = document.getElementById("disableBtn");
     var retryBtn = document.getElementById("retryBtn");
     var whoInput = document.getElementById("who");
+    var statusPill = document.getElementById("statusPill");
+    var statusText = document.getElementById("statusText");
+    // Remember the label so returning visits show the right state and re-sync (the SW
+    // can't read localStorage, so this is page-side only).
+    var LABEL_KEY = "push-relay-label";
+
+    // Top-right pill copy + tone per state (tones are styled in app.css).
+    var PILL = {
+      idle: { text: "Not subscribed", tone: "" },
+      subscribed: { text: "Subscribed", tone: "live" },
+      denied: { text: "Blocked", tone: "warn" },
+      unsupported: { text: "Unsupported", tone: "warn" },
+      error: { text: "Error", tone: "danger" },
+    };
 
     function show(state) {
       panels.forEach(function (p) {
         p.setAttribute("data-active", p.getAttribute("data-for") === state ? "true" : "false");
       });
       card.setAttribute("data-state", state);
+      var meta = PILL[state] || PILL.idle;
+      statusText.textContent = meta.text;
+      if (meta.tone) statusPill.setAttribute("data-tone", meta.tone);
+      else statusPill.removeAttribute("data-tone");
     }
 
     function fail(message) {
@@ -185,7 +205,6 @@ curl -X POST https://push-relay.up.railway.app<span class="k">/api/v1/send</span
       return;
     }
 
-    show("idle");
     var swReady = navigator.serviceWorker
       .register("/sw.js")
       .then(function () {
@@ -200,6 +219,24 @@ curl -X POST https://push-relay.up.railway.app<span class="k">/api/v1/send</span
         throw new Error("sw");
       });
 
+    function rememberLabel(label) { try { localStorage.setItem(LABEL_KEY, label); } catch (e) {} }
+    function storedLabel() { try { return localStorage.getItem(LABEL_KEY) || "bilal"; } catch (e) { return "bilal"; } }
+    function forgetLabel() { try { localStorage.removeItem(LABEL_KEY); } catch (e) {} }
+
+    async function saveSubscription(subscriptionJson, label) {
+      var save = await fetch("/api/v1/subscriptions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ label: label, subscription: subscriptionJson }),
+      });
+      if (!save.ok) throw new Error("save failed (" + save.status + ")");
+    }
+
+    function showSubscribed(label) {
+      document.getElementById("subLabel").textContent = label;
+      show("subscribed");
+    }
+
     async function subscribe() {
       enableBtn.disabled = true;
       try {
@@ -208,24 +245,12 @@ curl -X POST https://push-relay.up.railway.app<span class="k">/api/v1/send</span
         if (permission !== "granted") return; // dismissed — stay on idle
 
         var reg = await swReady;
-        var keyResp = await fetch("/api/v1/vapid-public-key");
-        var publicKey = (await keyResp.json()).publicKey;
-
-        var subscription = await reg.pushManager.subscribe({
-          userVisibleOnly: true,
-          applicationServerKey: urlB64ToUint8Array(publicKey),
-        });
+        var subscription = await subscribeWith(reg);
 
         var label = (whoInput.value || "bilal").trim();
-        var save = await fetch("/api/v1/subscriptions", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ label: label, subscription: subscription.toJSON() }),
-        });
-        if (!save.ok) throw new Error("save failed (" + save.status + ")");
-
-        document.getElementById("subLabel").textContent = label;
-        show("subscribed");
+        await saveSubscription(subscription.toJSON(), label);
+        rememberLabel(label);
+        showSubscribed(label);
       } catch (err) {
         fail("Couldn’t enable notifications: " + (err && err.message ? err.message : err));
       } finally {
@@ -233,8 +258,73 @@ curl -X POST https://push-relay.up.railway.app<span class="k">/api/v1/send</span
       }
     }
 
+    async function unsubscribe() {
+      disableBtn.disabled = true;
+      try {
+        var reg = await swReady;
+        var subscription = await reg.pushManager.getSubscription();
+        if (subscription) {
+          await fetch("/api/v1/subscriptions", {
+            method: "DELETE",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ endpoint: subscription.endpoint }),
+          });
+          await subscription.unsubscribe();
+        }
+        forgetLabel();
+        show("idle");
+      } catch (err) {
+        fail("Couldn’t turn off notifications: " + (err && err.message ? err.message : err));
+      } finally {
+        disableBtn.disabled = false;
+      }
+    }
+
+    async function subscribeWith(reg) {
+      var keyResp = await fetch("/api/v1/vapid-public-key");
+      var publicKey = (await keyResp.json()).publicKey;
+      return reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlB64ToUint8Array(publicKey),
+      });
+    }
+
+    // On load: reflect the real state and self-heal. If permission is still granted and we
+    // subscribed before (stored label) but the browser has no subscription — Chrome can drop
+    // or rotate it — re-subscribe silently (no prompt) instead of falling back to "enable".
+    async function syncOnLoad() {
+      if (Notification.permission === "denied") return show("denied");
+      if (Notification.permission !== "granted") return; // never asked / dismissed → idle
+      try {
+        var reg = await swReady;
+        var subscription = await reg.pushManager.getSubscription();
+        var wasSubscribed = false;
+        try { wasSubscribed = !!localStorage.getItem(LABEL_KEY); } catch (e) {}
+        if (!subscription && wasSubscribed) {
+          subscription = await subscribeWith(reg);
+        }
+        if (subscription) {
+          var label = storedLabel();
+          try { await saveSubscription(subscription.toJSON(), label); } catch (e) {}
+          showSubscribed(label);
+        }
+      } catch (e) {
+        // stay on idle
+      }
+    }
+
     enableBtn.addEventListener("click", subscribe);
+    if (disableBtn) disableBtn.addEventListener("click", unsubscribe);
     if (retryBtn) retryBtn.addEventListener("click", function () { show("idle"); });
+
+    // The SW re-subscribed after a browser-initiated rotation — persist the new endpoint.
+    navigator.serviceWorker.addEventListener("message", function (event) {
+      if (event.data && event.data.type === "resubscribed" && event.data.subscription) {
+        saveSubscription(event.data.subscription, storedLabel()).catch(function () {});
+      }
+    });
+
+    syncOnLoad();
   })();
 </script>
 </body>

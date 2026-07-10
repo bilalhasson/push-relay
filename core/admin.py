@@ -1,11 +1,21 @@
 from django.contrib import admin
 
-from .models import Subscription
+from .models import ApiKey, Subscription
 
 
 @admin.register(Subscription)
 class SubscriptionAdmin(admin.ModelAdmin):
-    list_display = ("label", "endpoint", "created_at")
+    list_display = ("label", "endpoint", "api_key", "created_at")
     search_fields = ("label", "endpoint")
     list_filter = ("label",)
     readonly_fields = ("created_at",)
+    autocomplete_fields = ("api_key",)
+
+
+@admin.register(ApiKey)
+class ApiKeyAdmin(admin.ModelAdmin):
+    list_display = ("prefix", "label", "active", "created_at", "expires_at")
+    search_fields = ("label", "prefix")
+    list_filter = ("active",)
+    # key_hash is a one-way hash (raw key never stored); shown read-only for reference only.
+    readonly_fields = ("prefix", "key_hash", "created_at")

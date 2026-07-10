@@ -1,0 +1,578 @@
+{% load static %}<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Push Relay — API reference</title>
+  <meta name="description" content="Interactive Push Relay API reference. Authorize with your demo key, run every endpoint against your own browser, and copy ready-made cURL / JavaScript / Python / Bash snippets.">
+  <link rel="icon" href="{% static 'favicon.svg' %}" type="image/svg+xml">
+  <link rel="icon" href="{% static 'favicon.ico' %}" sizes="any">
+  <link rel="apple-touch-icon" href="{% static 'apple-touch-icon.png' %}">
+  <meta name="theme-color" content="#F5F6F8" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0C1017" media="(prefers-color-scheme: dark)">
+  <link rel="stylesheet" href="{% static 'app.css' %}">
+  <style>
+    :root{ --stack-h:118px; }
+    /* docs uses a wider reference layout than the 660px marketing pages */
+    .wrap{ max-width:1080px; }
+    /* combine brand bar + authorize bar into one sticky stack */
+    header.bar{ position:static; background:transparent; backdrop-filter:none; border-bottom:none; }
+    .topstack{ position:sticky; top:0; z-index:40; background:color-mix(in srgb,var(--ground) 88%,transparent); backdrop-filter:saturate(1.4) blur(10px); border-bottom:1px solid var(--line); }
+
+    .authbar{ border-top:1px solid color-mix(in srgb,var(--line) 60%,transparent); }
+    .authbar__inner{ display:flex; align-items:center; gap:var(--s3); padding-block:var(--s3); flex-wrap:wrap; }
+    .authbar .lock{ width:30px; height:30px; flex:none; border-radius:var(--r-sm); background:var(--accent-soft); color:var(--accent-strong); display:grid; place-items:center; }
+    .authbar .lock svg{ width:15px; height:15px; }
+    .authbar input{ flex:1; min-width:200px; font-family:var(--mono); font-size:.88rem; padding:9px 12px; border-radius:var(--r-md); border:1px solid var(--line); background:var(--surface); color:var(--ink); }
+    .authbar input:focus-visible{ border-color:var(--accent); outline-offset:0; }
+    .authbar .authbtn{ white-space:nowrap; padding:9px 16px; border-radius:var(--r-md); border:1px solid transparent; background:var(--accent); color:var(--on-accent); font-weight:650; font-family:var(--sans); font-size:.9rem; cursor:pointer; }
+    .authbar .authbtn:hover{ background:var(--accent-strong); }
+    .authbar .authstate{ display:none; align-items:center; gap:var(--s3); flex:1; min-width:200px; }
+    .authbar .authstate .who{ font-family:var(--mono); font-size:.86rem; color:var(--ink); }
+    .authbar .authstate .who b{ color:var(--accent-strong); }
+    .authbar .clearbtn{ margin-left:auto; font-family:var(--mono); font-size:.8rem; color:var(--muted); background:none; border:1px solid var(--line); border-radius:var(--r-pill); padding:5px 12px; cursor:pointer; }
+    .authbar .getkey{ font-family:var(--mono); font-size:.8rem; color:var(--muted); text-decoration:none; white-space:nowrap; }
+    .authbar .getkey b{ color:var(--accent-strong); }
+    .authbar[data-authed="true"] .authstate{ display:flex; }
+    .authbar[data-authed="true"] .authinput, .authbar[data-authed="true"] .authbtn, .authbar[data-authed="true"] .getkey{ display:none; }
+
+    main{ padding-bottom:var(--s8); }
+    .doclayout{ display:grid; grid-template-columns:230px minmax(0,1fr); gap:var(--s7); align-items:start; padding-top:var(--s6); }
+    .doccol{ min-width:0; }
+    aside.rail{ position:sticky; top:calc(var(--stack-h) + var(--s4)); display:flex; flex-direction:column; gap:var(--s1); }
+    .rail .grp{ font-family:var(--mono); font-size:.68rem; letter-spacing:.14em; text-transform:uppercase; color:var(--muted); margin:var(--s4) 0 var(--s2); }
+    .rail .grp:first-child{ margin-top:0; }
+    .rail a{ display:flex; align-items:center; gap:8px; text-decoration:none; padding:7px 10px; border-radius:var(--r-sm); color:var(--ink); font-size:.9rem; }
+    .rail a:hover{ background:var(--surface-2); }
+    .rail a.active{ background:var(--accent-soft); }
+    .mtag{ font-family:var(--mono); font-size:.6rem; font-weight:700; letter-spacing:.03em; padding:2px 6px; border-radius:5px; flex:none; }
+    .mtag--post{ background:var(--accent-soft); color:var(--accent-strong); }
+    .mtag--get{ background:var(--neutral-soft); color:var(--muted); }
+    .mtag--delete{ background:var(--danger-soft); color:var(--danger); }
+    .rail .rpath{ font-family:var(--mono); font-size:.82rem; color:inherit; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+
+    .intro{ margin-bottom:var(--s7); }
+    .intro h1{ font-size:clamp(1.9rem,4.5vw,2.6rem); font-weight:800; }
+    .intro .lede{ color:var(--muted); max-width:56ch; margin-top:var(--s3); font-size:1.05rem; }
+    .baserow{ display:flex; align-items:center; gap:var(--s3); flex-wrap:wrap; margin-top:var(--s5); }
+    .baseurl{ font-family:var(--mono); font-size:.85rem; background:var(--surface); border:1px solid var(--line); border-radius:var(--r-pill); padding:7px 14px; display:inline-flex; gap:8px; align-items:center; }
+    .baseurl .k{ color:var(--muted); }
+    .qsteps{ display:grid; grid-template-columns:repeat(3,1fr); gap:var(--s3); margin-top:var(--s5); }
+    .qstep{ background:var(--surface); border:1px solid var(--line); border-radius:var(--r-lg); padding:var(--s4); }
+    .qstep .n{ font-family:var(--mono); font-size:.8rem; font-weight:700; color:var(--accent-strong); }
+    .qstep h3{ font-size:.98rem; font-weight:700; margin-top:6px; }
+    .qstep p{ margin:6px 0 0; color:var(--muted); font-size:.88rem; }
+    .qstep a{ text-decoration:none; font-weight:600; }
+
+    .ep{ background:var(--surface); border:1px solid var(--line); border-radius:var(--r-xl); box-shadow:var(--shadow-sm); padding:var(--s6); margin-bottom:var(--s5); scroll-margin-top:calc(var(--stack-h) + var(--s5)); }
+    .ep__head{ display:flex; align-items:center; gap:var(--s3); flex-wrap:wrap; }
+    .method{ font-family:var(--mono); font-size:.78rem; font-weight:700; letter-spacing:.04em; padding:5px 11px; border-radius:var(--r-sm); }
+    .method--post{ background:var(--accent-soft); color:var(--accent-strong); }
+    .method--get{ background:var(--neutral-soft); color:var(--muted); }
+    .method--delete{ background:var(--danger-soft); color:var(--danger); }
+    .ep__head .path{ font-family:var(--mono); font-size:1rem; color:var(--ink); }
+    .ep__head .auth{ margin-left:auto; font-family:var(--mono); font-size:.72rem; color:var(--muted); display:inline-flex; gap:6px; align-items:center; }
+    .ep__head .auth svg{ width:13px; height:13px; }
+    .ep h2{ font-size:1.3rem; font-weight:750; margin-top:var(--s4); }
+    .ep .desc{ color:var(--muted); margin:var(--s2) 0 0; }
+    .ep .desc code, .param code{ font-family:var(--mono); font-size:.86em; background:var(--surface-2); padding:1px 6px; border-radius:6px; }
+
+    .subhead{ font-family:var(--mono); font-size:.72rem; letter-spacing:.12em; text-transform:uppercase; color:var(--muted); margin:var(--s5) 0 var(--s3); display:flex; align-items:center; gap:var(--s3); }
+    .subhead.spread{ justify-content:space-between; }
+    .params{ border:1px solid var(--line); border-radius:var(--r-md); overflow:hidden; }
+    .param{ display:grid; grid-template-columns:minmax(120px,180px) 1fr; gap:var(--s4); padding:var(--s3) var(--s4); border-bottom:1px solid var(--line); }
+    .param:last-child{ border-bottom:none; }
+    .param .pn{ font-family:var(--mono); font-size:.86rem; color:var(--ink); }
+    .param .pn .req{ color:var(--danger); margin-left:3px; }
+    .param .pt{ font-family:var(--mono); font-size:.74rem; color:var(--muted); display:block; margin-top:2px; }
+    .param .pd{ color:var(--muted); font-size:.9rem; }
+
+    .seg{ display:inline-flex; background:var(--surface-2); border-radius:var(--r-pill); padding:3px; gap:2px; }
+    .seg button{ font-family:var(--mono); font-size:.78rem; border:none; background:none; color:var(--muted); padding:5px 13px; border-radius:var(--r-pill); cursor:pointer; }
+    .seg button[aria-selected="true"]{ background:var(--surface); color:var(--ink); box-shadow:var(--shadow-sm); }
+
+    textarea.body{ width:100%; font-family:var(--mono); font-size:.85rem; line-height:1.7; color:var(--ink); background:var(--ground); border:1px solid var(--line); border-radius:var(--r-md); padding:var(--s4); resize:vertical; min-height:150px; tab-size:2; }
+    textarea.body:focus-visible{ border-color:var(--accent); outline-offset:0; }
+    .qinput{ width:100%; font-family:var(--mono); font-size:.88rem; padding:11px 13px; border-radius:var(--r-md); border:1px solid var(--line); background:var(--ground); color:var(--ink); }
+
+    .runrow{ display:flex; align-items:center; gap:var(--s3); margin-top:var(--s4); flex-wrap:wrap; }
+    .run{ padding:11px 20px; }
+    .runhint{ font-family:var(--mono); font-size:.78rem; color:var(--muted); }
+    .runhint.warn{ color:var(--warn); }
+
+    .resp{ margin-top:var(--s4); border:1px solid var(--line); border-radius:var(--r-md); overflow:hidden; display:none; }
+    .resp.show{ display:block; animation:panelin var(--dur) var(--ease); }
+    @keyframes panelin{ from{ opacity:0; transform:translateY(6px);} to{ opacity:1; transform:none;} }
+    .resp__bar{ display:flex; align-items:center; gap:var(--s3); padding:var(--s3) var(--s4); background:var(--surface-2); border-bottom:1px solid var(--line); font-family:var(--mono); font-size:.8rem; }
+    .status{ display:inline-flex; align-items:center; gap:7px; font-weight:700; }
+    .status .dot{ width:8px; height:8px; border-radius:var(--r-pill); }
+    .status--ok{ color:var(--accent-strong); } .status--ok .dot{ background:var(--accent); }
+    .status--danger{ color:var(--danger); } .status--danger .dot{ background:var(--danger); }
+    .status--none{ color:var(--muted); } .status--none .dot{ background:var(--muted); }
+    .resp__meta{ margin-left:auto; color:var(--muted); }
+    pre.out{ margin:0; padding:var(--s4); overflow-x:auto; font-family:var(--mono); font-size:.84rem; line-height:1.7; color:var(--ink); background:var(--surface); }
+    pre.out .k{ color:var(--accent-strong); } pre.out .n{ color:var(--warn); } pre.out .c{ color:var(--muted); }
+
+    .snip{ position:relative; }
+    .snip .copysnip{ position:absolute; top:10px; right:10px; z-index:2; font-family:var(--mono); font-size:.74rem; font-weight:600; padding:5px 11px; border-radius:var(--r-sm); border:1px solid var(--line); background:var(--surface-2); color:var(--muted); cursor:pointer; }
+    .snip .copysnip:hover{ color:var(--ink); border-color:var(--muted); }
+    .snip .copysnip[data-copied="true"]{ background:var(--accent-soft); color:var(--accent-strong); border-color:transparent; }
+    pre.snipout{ margin:0; padding:var(--s4); padding-right:88px; overflow-x:auto; font-family:var(--mono); font-size:.82rem; line-height:1.7; color:var(--ink); background:var(--ground); border:1px solid var(--line); border-radius:var(--r-md); }
+    pre.snipout .k{ color:var(--accent-strong); } pre.snipout .s{ color:var(--warn); } pre.snipout .c{ color:var(--muted); }
+
+    /* code snippets are secondary to the in-page Try-it — tucked into a quiet, collapsed disclosure */
+    details.codebox{ margin-top:var(--s5); border-top:1px solid var(--line); padding-top:var(--s3); }
+    details.codebox > summary{ list-style:none; cursor:pointer; display:inline-flex; align-items:center; gap:6px; font-family:var(--mono); font-size:.76rem; color:var(--muted); user-select:none; }
+    details.codebox > summary::-webkit-details-marker{ display:none; }
+    details.codebox > summary:hover{ color:var(--ink); }
+    details.codebox .chev{ transition:transform var(--dur-fast) var(--ease); font-size:.9rem; }
+    details.codebox[open] .chev{ transform:rotate(90deg); }
+    .codebody{ margin-top:var(--s3); }
+    .langrow{ margin-bottom:var(--s3); }
+
+    @media (max-width:860px){
+      .doclayout{ grid-template-columns:minmax(0,1fr); gap:var(--s4); }
+      aside.rail{ position:static; flex-direction:row; flex-wrap:wrap; gap:var(--s2); padding-bottom:var(--s3); border-bottom:1px solid var(--line); }
+      .rail .grp{ display:none; }
+      .rail a{ border:1px solid var(--line); }
+      .rail .rpath{ display:none; }
+      .qsteps{ grid-template-columns:1fr; }
+      .param{ grid-template-columns:1fr; gap:2px; }
+    }
+    @media (prefers-reduced-motion:reduce){ .resp.show,.btn .spin{ animation:none; } }
+  </style>
+</head>
+<body>
+
+<div class="topstack">
+  <header class="bar">
+    <div class="wrap bar__inner">
+      <span class="brand"><span class="sig" aria-hidden="true"></span>push-relay</span>
+      <div class="bar__right">
+        <nav class="nav"><a href="/">Demo</a><a href="/keys">Keys</a><a href="/docs" aria-current="page">Docs</a></nav>
+        <a class="ghlink" href="https://github.com/bilalhasson/push-relay">View source ↗</a>
+      </div>
+    </div>
+  </header>
+  <div class="authbar" id="authbar" data-authed="false">
+    <div class="wrap authbar__inner">
+      <span class="lock" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></span>
+      <input class="authinput" id="keyInput" type="text" placeholder="Paste your demo key (prk_…) to authorize every request" spellcheck="false" autocomplete="off">
+      <button class="authbtn" id="authBtn" type="button">Authorize</button>
+      <a class="getkey" href="/keys">Need one? <b>Generate a key →</b></a>
+      <div class="authstate">
+        <span class="lock" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg></span>
+        <span class="who">Authorized as <b id="whoKey">prk_…</b> · requests are scoped to your subscriptions</span>
+        <button class="clearbtn" id="clearBtn" type="button">Clear</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<main class="wrap">
+  <div class="doclayout">
+    <aside class="rail" id="rail">
+      <p class="grp">Primary</p>
+      <a href="#send" class="active"><span class="mtag mtag--post">POST</span><span class="rpath">/send</span></a>
+      <p class="grp">Subscriptions</p>
+      <a href="#subscribe"><span class="mtag mtag--post">POST</span><span class="rpath">/subscriptions</span></a>
+      <a href="#unsubscribe"><span class="mtag mtag--delete">DEL</span><span class="rpath">/subscriptions</span></a>
+      <p class="grp">Setup</p>
+      <a href="#keys"><span class="mtag mtag--post">POST</span><span class="rpath">/keys</span></a>
+      <a href="#vapid"><span class="mtag mtag--get">GET</span><span class="rpath">/vapid-public-key</span></a>
+    </aside>
+
+    <div class="doccol">
+      <section class="intro">
+        <p class="eyebrow">API reference · v1</p>
+        <h1>Push Relay API</h1>
+        <p class="lede">Send Web Push notifications from anything that can make an HTTP request. Generate a demo key, authorize once above, then run any endpoint below against your own browser.</p>
+        <div class="baserow">
+          <span class="baseurl"><span class="k">BASE</span> <span id="baseHost">—</span></span>
+          <span class="baseurl"><span class="k">AUTH</span> Bearer &lt;key&gt;</span>
+        </div>
+        <div class="qsteps">
+          <div class="qstep"><span class="n">01</span><h3>Generate a key</h3><p>Mint a scoped, 24-hour demo key on the <a href="/keys">Keys page</a>.</p></div>
+          <div class="qstep"><span class="n">02</span><h3>Subscribe a browser</h3><p>The <a href="/">demo page</a> registers this browser under your key.</p></div>
+          <div class="qstep"><span class="n">03</span><h3>Send</h3><p>Fire a notification and watch it arrive.</p></div>
+        </div>
+      </section>
+
+      <!-- SEND -->
+      <article class="ep" id="send">
+        <div class="ep__head">
+          <span class="method method--post">POST</span>
+          <code class="path">/api/v1/send</code>
+          <span class="auth"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg> requires key</span>
+        </div>
+        <h2>Send a notification</h2>
+        <p class="desc">Deliver a notification to every subscription registered under a label. Send now, or schedule with <code>send_at</code> / <code>delay_seconds</code>.</p>
+
+        <div class="subhead">Request body</div>
+        <div class="params">
+          <div class="param"><div><span class="pn">label<span class="req">*</span></span><span class="pt">string</span></div><div class="pd">Delivers to every subscription under this label.</div></div>
+          <div class="param"><div><span class="pn">notification<span class="req">*</span></span><span class="pt">object</span></div><div class="pd">The notification: <code>title</code> (required), <code>body</code>, <code>url</code>, <code>icon</code>, <code>tag</code>, <code>actions</code>…</div></div>
+          <div class="param"><div><span class="pn">ttl</span><span class="pt">integer</span></div><div class="pd">Seconds the push service should retry delivery.</div></div>
+          <div class="param"><div><span class="pn">urgency</span><span class="pt">enum</span></div><div class="pd">very-low · low · normal · high</div></div>
+          <div class="param"><div><span class="pn">delay_seconds</span><span class="pt">integer</span></div><div class="pd">Send N seconds from now (mutually exclusive with send_at).</div></div>
+        </div>
+
+        <div class="subhead">Try it <span class="seg exseg" role="tablist" data-ep="send"><button role="tab" aria-selected="true" data-ex="now">Send now</button><button role="tab" aria-selected="false" data-ex="sched">Schedule</button></span></div>
+        <textarea class="body" id="body-send" spellcheck="false">{
+  "label": "your-label",
+  "notification": {
+    "title": "Deploy finished",
+    "body": "web @ v1.4.2 is live",
+    "url": "https://example.com/deploys/1421",
+    "tag": "deploys"
+  },
+  "ttl": 3600,
+  "urgency": "high"
+}</textarea>
+        <div class="runrow">
+          <button class="btn btn--primary run" data-ep="send" type="button">Send request</button>
+          <span class="runhint" data-hint="send"></span>
+        </div>
+        <div class="resp" id="resp-send"></div>
+
+        <details class="codebox">
+          <summary><span class="chev" aria-hidden="true">›</span>Copy this request for your app</summary>
+          <div class="codebody">
+            <div class="langrow"><span class="seg langseg" data-ep="send" role="tablist"><button role="tab" aria-selected="true" data-lang="curl">cURL</button><button role="tab" aria-selected="false" data-lang="js">JavaScript</button><button role="tab" aria-selected="false" data-lang="python">Python</button><button role="tab" aria-selected="false" data-lang="bash">Bash</button></span></div>
+            <div class="snip"><button class="copysnip" data-ep="send" type="button">Copy</button><pre class="snipout" id="snip-send"></pre></div>
+          </div>
+        </details>
+      </article>
+
+      <!-- SUBSCRIBE -->
+      <article class="ep" id="subscribe">
+        <div class="ep__head">
+          <span class="method method--post">POST</span>
+          <code class="path">/api/v1/subscriptions</code>
+        </div>
+        <h2>Save a browser subscription</h2>
+        <p class="desc">Upsert a browser PushSubscription. Pass your demo <code>key</code> to bind it — then the key can send only to the browsers it subscribed.</p>
+
+        <div class="subhead">Request body</div>
+        <div class="params">
+          <div class="param"><div><span class="pn">label<span class="req">*</span></span><span class="pt">string</span></div><div class="pd">Overridden by the key’s namespace when a key is supplied.</div></div>
+          <div class="param"><div><span class="pn">subscription<span class="req">*</span></span><span class="pt">object</span></div><div class="pd">Raw <code>PushSubscription</code> JSON: <code>endpoint</code> + <code>keys.p256dh</code> / <code>auth</code>.</div></div>
+          <div class="param"><div><span class="pn">key</span><span class="pt">string</span></div><div class="pd">Optional demo key from POST /keys.</div></div>
+        </div>
+
+        <div class="subhead">Try it</div>
+        <textarea class="body" id="body-subscribe" spellcheck="false">{
+  "label": "your-label",
+  "key": "prk_your_demo_key",
+  "subscription": {
+    "endpoint": "https://fcm.googleapis.com/fcm/send/eXaMpLe123",
+    "expirationTime": null,
+    "keys": { "p256dh": "BNcRd...9kQ", "auth": "k9xY...2fA" }
+  }
+}</textarea>
+        <div class="runrow">
+          <button class="btn btn--primary run" data-ep="subscribe" type="button">Send request</button>
+          <span class="runhint" data-hint="subscribe"></span>
+        </div>
+        <div class="resp" id="resp-subscribe"></div>
+
+        <details class="codebox">
+          <summary><span class="chev" aria-hidden="true">›</span>Copy this request for your app</summary>
+          <div class="codebody">
+            <div class="langrow"><span class="seg langseg" data-ep="subscribe" role="tablist"><button role="tab" aria-selected="true" data-lang="curl">cURL</button><button role="tab" aria-selected="false" data-lang="js">JavaScript</button><button role="tab" aria-selected="false" data-lang="python">Python</button><button role="tab" aria-selected="false" data-lang="bash">Bash</button></span></div>
+            <div class="snip"><button class="copysnip" data-ep="subscribe" type="button">Copy</button><pre class="snipout" id="snip-subscribe"></pre></div>
+          </div>
+        </details>
+      </article>
+
+      <!-- UNSUBSCRIBE -->
+      <article class="ep" id="unsubscribe">
+        <div class="ep__head">
+          <span class="method method--delete">DELETE</span>
+          <code class="path">/api/v1/subscriptions</code>
+        </div>
+        <h2>Remove a subscription</h2>
+        <p class="desc">Unsubscribe one endpoint. Idempotent — removing an unknown or already-removed endpoint still returns 204.</p>
+
+        <div class="subhead">Query parameter</div>
+        <div class="params">
+          <div class="param"><div><span class="pn">endpoint<span class="req">*</span></span><span class="pt">string · query</span></div><div class="pd">The PushSubscription endpoint to remove.</div></div>
+        </div>
+
+        <div class="subhead">Try it</div>
+        <input class="qinput" id="body-unsubscribe" value="https://fcm.googleapis.com/fcm/send/eXaMpLe123" spellcheck="false">
+        <div class="runrow">
+          <button class="btn btn--primary run" data-ep="unsubscribe" type="button">Send request</button>
+          <span class="runhint" data-hint="unsubscribe"></span>
+        </div>
+        <div class="resp" id="resp-unsubscribe"></div>
+
+        <details class="codebox">
+          <summary><span class="chev" aria-hidden="true">›</span>Copy this request for your app</summary>
+          <div class="codebody">
+            <div class="langrow"><span class="seg langseg" data-ep="unsubscribe" role="tablist"><button role="tab" aria-selected="true" data-lang="curl">cURL</button><button role="tab" aria-selected="false" data-lang="js">JavaScript</button><button role="tab" aria-selected="false" data-lang="python">Python</button><button role="tab" aria-selected="false" data-lang="bash">Bash</button></span></div>
+            <div class="snip"><button class="copysnip" data-ep="unsubscribe" type="button">Copy</button><pre class="snipout" id="snip-unsubscribe"></pre></div>
+          </div>
+        </details>
+      </article>
+
+      <!-- KEYS -->
+      <article class="ep" id="keys">
+        <div class="ep__head">
+          <span class="method method--post">POST</span>
+          <code class="path">/api/v1/keys</code>
+        </div>
+        <h2>Generate a demo key</h2>
+        <p class="desc">Mint a namespaced, ephemeral demo key. The raw key is returned once, here only — copy it somewhere safe. No body required.</p>
+
+        <div class="subhead">Try it</div>
+        <div class="runrow">
+          <button class="btn btn--primary run" data-ep="keys" type="button">Send request</button>
+          <span class="runhint" data-hint="keys">No key needed — this endpoint is public (rate-limited).</span>
+        </div>
+        <div class="resp" id="resp-keys"></div>
+
+        <details class="codebox">
+          <summary><span class="chev" aria-hidden="true">›</span>Copy this request for your app</summary>
+          <div class="codebody">
+            <div class="langrow"><span class="seg langseg" data-ep="keys" role="tablist"><button role="tab" aria-selected="true" data-lang="curl">cURL</button><button role="tab" aria-selected="false" data-lang="js">JavaScript</button><button role="tab" aria-selected="false" data-lang="python">Python</button><button role="tab" aria-selected="false" data-lang="bash">Bash</button></span></div>
+            <div class="snip"><button class="copysnip" data-ep="keys" type="button">Copy</button><pre class="snipout" id="snip-keys"></pre></div>
+          </div>
+        </details>
+      </article>
+
+      <!-- VAPID -->
+      <article class="ep" id="vapid">
+        <div class="ep__head">
+          <span class="method method--get">GET</span>
+          <code class="path">/api/v1/vapid-public-key</code>
+        </div>
+        <h2>Get the VAPID public key</h2>
+        <p class="desc">The public <code>applicationServerKey</code> the browser passes to <code>pushManager.subscribe()</code>. The only VAPID key the client ever sees.</p>
+
+        <div class="subhead">Try it</div>
+        <div class="runrow">
+          <button class="btn btn--primary run" data-ep="vapid" type="button">Send request</button>
+          <span class="runhint" data-hint="vapid">Public — no key needed.</span>
+        </div>
+        <div class="resp" id="resp-vapid"></div>
+
+        <details class="codebox">
+          <summary><span class="chev" aria-hidden="true">›</span>Copy this request for your app</summary>
+          <div class="codebody">
+            <div class="langrow"><span class="seg langseg" data-ep="vapid" role="tablist"><button role="tab" aria-selected="true" data-lang="curl">cURL</button><button role="tab" aria-selected="false" data-lang="js">JavaScript</button><button role="tab" aria-selected="false" data-lang="python">Python</button><button role="tab" aria-selected="false" data-lang="bash">Bash</button></span></div>
+            <div class="snip"><button class="copysnip" data-ep="vapid" type="button">Copy</button><pre class="snipout" id="snip-vapid"></pre></div>
+          </div>
+        </details>
+      </article>
+    </div>
+  </div>
+</main>
+
+<footer class="foot">
+  <div class="wrap foot__inner">
+    <span>push-relay · Web Push microservice</span>
+    <span>self-hosted docs · no third-party scripts</span>
+  </div>
+</footer>
+
+<script>
+  var ORIGIN = window.location.origin;
+  document.getElementById('baseHost').textContent = ORIGIN;
+
+  var authed = false;
+  var authbar = document.getElementById('authbar');
+  var keyInput = document.getElementById('keyInput');
+  var whoKey = document.getElementById('whoKey');
+
+  var META = {
+    send:        { method:'POST',   path:'/api/v1/send',            needsKey:true,  bodyFrom:'#body-send' },
+    subscribe:   { method:'POST',   path:'/api/v1/subscriptions',   needsKey:false, bodyFrom:'#body-subscribe' },
+    unsubscribe: { method:'DELETE', path:'/api/v1/subscriptions',   needsKey:false, queryFrom:'#body-unsubscribe' },
+    keys:        { method:'POST',   path:'/api/v1/keys',            needsKey:false },
+    vapid:       { method:'GET',    path:'/api/v1/vapid-public-key', needsKey:false }
+  };
+
+  function setAuthed(state, key){
+    authed = state;
+    authbar.setAttribute('data-authed', state ? 'true' : 'false');
+    if (state && key) whoKey.textContent = key.slice(0, 12);
+    document.querySelectorAll('.run').forEach(function(b){ refreshHint(b.getAttribute('data-ep')); });
+    renderAllSnips();
+  }
+  document.getElementById('authBtn').addEventListener('click', function(){
+    var v = keyInput.value.trim();
+    if (!v){ keyInput.focus(); return; }
+    setAuthed(true, v);
+  });
+  keyInput.addEventListener('keydown', function(e){ if (e.key === 'Enter') document.getElementById('authBtn').click(); });
+  document.getElementById('clearBtn').addEventListener('click', function(){ keyInput.value=''; setAuthed(false); });
+
+  function refreshHint(ep){
+    var el = document.querySelector('.runhint[data-hint="'+ep+'"]');
+    if (!el) return;
+    if (ep === 'keys'){ el.textContent='No key needed — this endpoint is public (rate-limited).'; el.className='runhint'; return; }
+    if (ep === 'vapid'){ el.textContent='Public — no key needed.'; el.className='runhint'; return; }
+    if (META[ep].needsKey && !authed){ el.textContent='Authorize with your key above to run this.'; el.className='runhint warn'; }
+    else if (authed){ el.textContent='Using '+ keyInput.value.trim().slice(0,12); el.className='runhint'; }
+    else { el.textContent=''; el.className='runhint'; }
+  }
+
+  function colorize(obj){
+    return JSON.stringify(obj, null, 2)
+      .replace(/&/g,'&amp;').replace(/</g,'&lt;')
+      .replace(/"([^"]+)":/g, '<span class="k">"$1"</span>:')
+      .replace(/: (\d+|true|false|null)/g, ': <span class="n">$1</span>');
+  }
+
+  function showResp(ep, r){
+    var panel = document.getElementById('resp-'+ep);
+    var tone = r.tone || 'none';
+    var out;
+    if (r.text !== undefined) out = '<pre class="out"><span class="c">'+String(r.text).replace(/&/g,'&amp;').replace(/</g,'&lt;')+'</span></pre>';
+    else if (r.body === null || r.body === undefined) out = '<pre class="out"><span class="c">// no response body</span></pre>';
+    else if (typeof r.body === 'string') out = '<pre class="out">'+r.body.replace(/&/g,'&amp;').replace(/</g,'&lt;')+'</pre>';
+    else out = '<pre class="out">'+colorize(r.body)+'</pre>';
+    panel.innerHTML =
+      '<div class="resp__bar"><span class="status status--'+tone+'"><span class="dot"></span>'+r.label+'</span>'+
+      '<span class="resp__meta">'+(r.ms!==undefined?r.ms+' ms · ':'')+'application/json</span></div>' + out;
+    panel.classList.add('show');
+  }
+
+  async function runEp(ep, btn){
+    var m = META[ep];
+    if (m.needsKey && !authed){ refreshHint(ep); keyInput.focus(); return; }
+    var q = m.queryFrom ? document.querySelector(m.queryFrom).value.trim() : null;
+    var url = ORIGIN + m.path + (q !== null ? '?endpoint=' + encodeURIComponent(q) : '');
+    var opts = { method:m.method, headers:{} };
+    if (m.needsKey) opts.headers['Authorization'] = 'Bearer ' + keyInput.value.trim();
+    if (m.bodyFrom){
+      var raw = document.querySelector(m.bodyFrom).value;
+      try { JSON.parse(raw); } catch(e){ showResp(ep, {label:'Invalid JSON', tone:'danger', text:e.message}); return; }
+      opts.headers['Content-Type'] = 'application/json';
+      opts.body = raw;
+    }
+    var orig = btn.innerHTML; btn.disabled = true; btn.innerHTML = '<span class="spin"></span> Sending…';
+    var t0 = performance.now();
+    try{
+      var res = await fetch(url, opts);
+      var ms = Math.round(performance.now() - t0);
+      var txt = await res.text();
+      var body; try{ body = txt ? JSON.parse(txt) : null; } catch(e){ body = txt; }
+      showResp(ep, { label: res.status + ' ' + res.statusText, tone: res.ok ? 'ok' : 'danger', body: body, ms: ms });
+    }catch(err){
+      showResp(ep, { label:'Network error', tone:'danger', text:String(err), ms: Math.round(performance.now() - t0) });
+    }finally{
+      btn.disabled = false; btn.innerHTML = orig;
+    }
+  }
+
+  document.querySelectorAll('.run').forEach(function(b){
+    b.addEventListener('click', function(){ runEp(b.getAttribute('data-ep'), b); });
+    refreshHint(b.getAttribute('data-ep'));
+  });
+
+  // Send-now / Schedule swaps the example body.
+  var SEND_BODIES = {
+    now:'{\n  "label": "your-label",\n  "notification": {\n    "title": "Deploy finished",\n    "body": "web @ v1.4.2 is live",\n    "url": "https://example.com/deploys/1421",\n    "tag": "deploys"\n  },\n  "ttl": 3600,\n  "urgency": "high"\n}',
+    sched:'{\n  "label": "your-label",\n  "notification": { "title": "Reminder", "body": "Stand-up in 5 minutes" },\n  "delay_seconds": 300\n}'
+  };
+  document.querySelectorAll('.seg.exseg[data-ep="send"] button').forEach(function(tab){
+    tab.addEventListener('click', function(){
+      document.querySelectorAll('.seg.exseg[data-ep="send"] button').forEach(function(t){ t.setAttribute('aria-selected','false'); });
+      tab.setAttribute('aria-selected','true');
+      document.getElementById('body-send').value = SEND_BODIES[tab.getAttribute('data-ex')];
+      renderSnip('send');
+    });
+  });
+
+  // ---- code snippets (curl / js / python / bash), auto-filled with the key ----
+  var langOf = {};
+  function esc(s){ return s.replace(/&/g,'&amp;').replace(/</g,'&lt;'); }
+  function curKey(){ return (authed && keyInput.value.trim()) ? keyInput.value.trim() : 'YOUR_KEY'; }
+  function indent(str, pad){ return str.split('\n').map(function(l,i){ return i===0?l:pad+l; }).join('\n'); }
+
+  function genSnippet(lang, ep){
+    var m = META[ep];
+    var q = m.queryFrom ? document.querySelector(m.queryFrom).value.trim() : null;
+    var url = ORIGIN + m.path + (q !== null ? '?endpoint=' + encodeURIComponent(q) : '');
+    var body = m.bodyFrom ? document.querySelector(m.bodyFrom).value.trim() : null;
+    var key = curKey();
+    if (lang === 'curl'){
+      var s = 'curl -X ' + m.method + ' ' + url;
+      if (m.needsKey) s += ' \\\n  -H "Authorization: Bearer ' + key + '"';
+      if (body){ s += ' \\\n  -H "Content-Type: application/json" \\\n  -d \'' + body + '\''; }
+      return s;
+    }
+    if (lang === 'bash'){
+      var s2 = '#!/usr/bin/env bash\n';
+      if (m.needsKey) s2 += 'KEY="' + key + '"\n';
+      s2 += 'curl -X ' + m.method + ' ' + url;
+      if (m.needsKey) s2 += ' \\\n  -H "Authorization: Bearer $KEY"';
+      if (body){ s2 += ' \\\n  -H "Content-Type: application/json" \\\n  -d \'' + body + '\''; }
+      return s2;
+    }
+    if (lang === 'js'){
+      var opts = '{\n  method: "' + m.method + '"';
+      var headers = [];
+      if (m.needsKey) headers.push('"Authorization": "Bearer ' + key + '"');
+      if (body) headers.push('"Content-Type": "application/json"');
+      if (headers.length) opts += ',\n  headers: { ' + headers.join(', ') + ' }';
+      if (body) opts += ',\n  body: JSON.stringify(' + indent(body, '  ') + ')';
+      opts += '\n}';
+      return 'const res = await fetch("' + url + '", ' + opts + ');\nconsole.log(res.status, await res.json());';
+    }
+    // python
+    var lines = ['import requests', ''];
+    var kw = [];
+    if (m.needsKey) kw.push('headers={"Authorization": "Bearer ' + key + '"}');
+    if (body){ lines.push('payload = ' + indent(body, '')); kw.push('json=payload'); lines.push(''); }
+    var call = 'res = requests.' + m.method.toLowerCase() + '(\n    "' + url + '"' + (kw.length ? ',\n    ' + kw.join(',\n    ') : '') + ',\n)';
+    lines.push(call, 'print(res.status_code, res.json())');
+    return lines.join('\n');
+  }
+
+  function renderSnip(ep){
+    langOf[ep] = langOf[ep] || 'curl';
+    var pre = document.getElementById('snip-' + ep);
+    if (pre) pre.innerHTML = esc(genSnippet(langOf[ep], ep));
+  }
+  function renderAllSnips(){ Object.keys(META).forEach(renderSnip); }
+
+  document.querySelectorAll('.langseg').forEach(function(seg){
+    var ep = seg.getAttribute('data-ep');
+    seg.querySelectorAll('button').forEach(function(tab){
+      tab.addEventListener('click', function(){
+        seg.querySelectorAll('button').forEach(function(t){ t.setAttribute('aria-selected','false'); });
+        tab.setAttribute('aria-selected','true');
+        langOf[ep] = tab.getAttribute('data-lang');
+        renderSnip(ep);
+      });
+    });
+  });
+  document.querySelectorAll('.copysnip').forEach(function(btn){
+    btn.addEventListener('click', function(){
+      var ep = btn.getAttribute('data-ep');
+      var text = genSnippet(langOf[ep] || 'curl', ep);
+      if (navigator.clipboard) navigator.clipboard.writeText(text);
+      btn.setAttribute('data-copied','true'); btn.textContent = 'Copied';
+      setTimeout(function(){ btn.removeAttribute('data-copied'); btn.textContent = 'Copy'; }, 1400);
+    });
+  });
+  ['#body-send','#body-subscribe'].forEach(function(sel){ document.querySelector(sel).addEventListener('input', renderAllSnips); });
+  document.getElementById('body-unsubscribe').addEventListener('input', function(){ renderSnip('unsubscribe'); });
+  renderAllSnips();
+
+  // Rail active-state on scroll.
+  var links = Array.prototype.slice.call(document.querySelectorAll('.rail a'));
+  var obs = new IntersectionObserver(function(entries){
+    entries.forEach(function(en){
+      if (en.isIntersecting){
+        links.forEach(function(l){ l.classList.toggle('active', l.getAttribute('href') === '#'+en.target.id); });
+      }
+    });
+  }, { rootMargin:'-45% 0px -50% 0px' });
+  document.querySelectorAll('.ep').forEach(function(s){ obs.observe(s); });
+</script>
+</body>
+</html>

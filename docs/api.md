@@ -3,17 +3,29 @@
 The HTTP API other apps use to send browser notifications through Push Relay. Base URL is your
 deployment, e.g. `https://push-relay.demo.bilalhasson.com`. All routes are under `/api/v1/`.
 
+There's an **interactive reference at [`/docs`](https://push-relay.demo.bilalhasson.com/docs)** —
+authorize with a key, run every endpoint against your own browser, and copy ready-made
+cURL / JavaScript / Python / Bash snippets. The machine-readable OpenAPI schema is at
+`/api/v1/schema/`.
+
 ## Authentication
 
-The **send** endpoint requires a static bearer key:
+The **send** endpoint takes a bearer key:
 
 ```
-Authorization: Bearer <PUSH_RELAY_SEND_KEY>
+Authorization: Bearer <key>
 ```
 
-`PUSH_RELAY_SEND_KEY` is set server-side (env var). Missing or wrong key → **401**. The key is
-compared in constant time. (The subscription endpoints below are unauthenticated + same-origin,
-used by the demo page itself.)
+Two kinds of key are accepted:
+
+- **Owner key** — the static `PUSH_RELAY_SEND_KEY` set server-side (env var). Unscoped: it can send
+  to any label. Used by trusted consumers (e.g. the uptime monitor).
+- **Self-serve demo key** — minted by anyone via `POST /api/v1/keys` (or the Keys page). Namespaced
+  and **scoped**: it can only push to the subscriptions created with it, and it expires after 24
+  hours. Keys are hashed at rest.
+
+Missing or wrong key → **401**; comparison is constant-time. The subscription and key endpoints
+below are unauthenticated + same-origin (used by the demo/Keys pages and self-serve callers).
 
 ## `POST /api/v1/send`
 
@@ -78,13 +90,23 @@ requests.post(
 ).raise_for_status()
 ```
 
-## Subscription endpoints (used by the demo page)
+## `POST /api/v1/keys`
+
+Mint a self-serve demo key. No auth; rate-limited (10/hour per client). The raw key is returned
+**once** — it's stored only as a hash.
+
+```
+POST /api/v1/keys
+→ 201 { "key": "prk_…", "prefix": "prk_…", "label": "demo-…", "expires_at": "…" }
+```
+
+Send with it (`Authorization: Bearer <key>`) and it reaches only the subscriptions you registered
+under it (see the `key` field below). It expires 24 hours after creation.
+
+## Subscription endpoints (used by the demo/Keys pages)
 
 - `GET /api/v1/vapid-public-key` → `{ "publicKey": "<applicationServerKey>" }`
-- `POST /api/v1/subscriptions` — body `{ "label", "subscription": <PushSubscription JSON> }` → `201`
-- `DELETE /api/v1/subscriptions` — body `{ "endpoint" }` → `204` (idempotent unsubscribe)
-
-## Not yet
-
-- **Per-app scoped keys** (today: one shared static key). 
-- **Scheduled/delayed sends** (Phase 5 — Celery).
+- `POST /api/v1/subscriptions` — body `{ "label", "subscription": <PushSubscription JSON>, "key"? }`
+  → `201`. Pass a demo `key` to bind the subscription to it (the label is namespaced to the key).
+- `DELETE /api/v1/subscriptions?endpoint=<endpoint>` → `204` (idempotent unsubscribe; the endpoint
+  is a query parameter).

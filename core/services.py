@@ -48,10 +48,22 @@ def send_to_subscription(
 
 
 def send_to_label(
-    label: str, notification: dict, *, ttl: int | None = None, urgency: str | None = None
+    label: str,
+    notification: dict,
+    *,
+    ttl: int | None = None,
+    urgency: str | None = None,
+    api_key=None,
 ) -> dict:
-    """Send to every live subscription for a label. Returns per-outcome counts."""
+    """Send to every live subscription for a label. Returns per-outcome counts.
+
+    ``api_key`` scopes the send to that key's own subscriptions (self-serve demo keys). When None
+    (the owner's static key), no ownership filter is applied.
+    """
+    subs = Subscription.objects.filter(label=label)
+    if api_key is not None:
+        subs = subs.filter(api_key=api_key)
     counts = {"sent": 0, "removed": 0, "failed": 0}
-    for subscription in Subscription.objects.filter(label=label):
+    for subscription in subs:
         counts[send_to_subscription(subscription, notification, ttl=ttl, urgency=urgency)] += 1
     return counts

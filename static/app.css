@@ -163,6 +163,14 @@
   }
   .bar a.ghlink:hover { color: var(--ink); border-color: var(--muted); }
 
+  /* shared top-nav (Demo / Keys / Docs) + right-hand bar group */
+  .bar__right { display: flex; align-items: center; gap: var(--s4); }
+  nav.nav { display: flex; gap: var(--s2); font-family: var(--mono); font-size: .85rem; }
+  nav.nav a { text-decoration: none; color: var(--muted); padding: 6px 12px; border-radius: var(--r-pill); transition: color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease); }
+  nav.nav a:hover { color: var(--ink); }
+  nav.nav a[aria-current] { color: var(--ink); background: var(--surface-2); }
+  @media (max-width: 480px) { .bar__right { gap: var(--s3); } .bar a.ghlink { display: none; } }
+
   /* ---------- hero ---------- */
   .hero { padding-block: var(--s9) var(--s7); position: relative; text-align: center; }
   .rings {
@@ -260,6 +268,12 @@
 
   .statusline { margin-top: var(--s6); font-family: var(--mono); font-size:.82rem; color: var(--muted); }
   .statusline b { color: var(--ink); font-weight:600; }
+
+  /* Card rhythm: give the primary action clear air above and below. These beat the generic
+     `.panel p { margin: 0 }` rule (higher specificity), so the status line no longer collapses
+     flush against the button. */
+  .panel .btn { margin-top: var(--s6); }
+  .panel .statusline { margin-top: var(--s5); }
 
   .note {
     margin-top: var(--s4); padding: var(--s4);

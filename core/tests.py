@@ -1,14 +1,16 @@
 import json
 import os
+from datetime import timedelta
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.core.management import call_command
 from django.test import SimpleTestCase, TestCase, override_settings
+from django.utils import timezone
 from pywebpush import WebPushException
 
 from core import services
-from core.models import Subscription
+from core.models import ApiKey, Subscription
 
 
 class SkeletonTests(SimpleTestCase):
@@ -27,6 +29,21 @@ class SkeletonTests(SimpleTestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn("javascript", response["Content-Type"])
         self.assertEqual(response["Service-Worker-Allowed"], "/")
+
+    def test_keys_page_renders(self):
+        response = self.client.get("/keys")
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Generate demo key")
+
+    def test_openapi_schema_available(self):
+        response = self.client.get("/api/v1/schema/")
+        self.assertEqual(response.status_code, 200)
+
+    def test_docs_page_renders(self):
+        response = self.client.get("/docs")
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Push Relay API")
+        self.assertContains(response, "/api/v1/send")
 
 
 class VapidKeyTests(TestCase):
@@ -72,6 +89,16 @@ class SubscriptionApiTests(TestCase):
             "/api/v1/subscriptions", data=self._payload(), content_type="application/json"
         )
         response = self.client.delete(
+            "/api/v1/subscriptions?endpoint=https%3A%2F%2Fpush.example%2Fabc"
+        )
+        self.assertEqual(response.status_code, 204)
+        self.assertEqual(Subscription.objects.count(), 0)
+
+    def test_delete_accepts_body_endpoint_fallback(self):
+        self.client.post(
+            "/api/v1/subscriptions", data=self._payload(), content_type="application/json"
+        )
+        response = self.client.delete(
             "/api/v1/subscriptions",
             data={"endpoint": "https://push.example/abc"},
             content_type="application/json",
@@ -105,6 +132,40 @@ class SubscriptionApiTests(TestCase):
             content_type="application/json",
         )
         self.assertEqual(Subscription.objects.filter(label="bilal").count(), 2)
+
+    def test_subscribe_with_key_ties_and_namespaces(self):
+        key, raw = ApiKey.generate()
+        response = self.client.post(
+            "/api/v1/subscriptions",
+            data={
+                "label": "whatever",
+                "subscription": {
+                    "endpoint": "https://push.example/k",
+                    "keys": {"p256dh": "p", "auth": "a"},
+                },
+                "key": raw,
+            },
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 201)
+        sub = Subscription.objects.get(endpoint="https://push.example/k")
+        self.assertEqual(sub.api_key_id, key.id)
+        self.assertEqual(sub.label, key.label)  # namespaced to the key, not "whatever"
+
+    def test_subscribe_with_invalid_key_is_400(self):
+        response = self.client.post(
+            "/api/v1/subscriptions",
+            data={
+                "label": "x",
+                "subscription": {
+                    "endpoint": "https://push.example/z",
+                    "keys": {"p256dh": "p", "auth": "a"},
+                },
+                "key": "prk_bogus",
+            },
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 400)
 
 
 class SendServiceTests(TestCase):
@@ -219,6 +280,96 @@ class SendApiTests(TestCase):
             HTTP_AUTHORIZATION="Bearer test-send-key",
         )
         self.assertEqual(r.status_code, 400)
+
+    def test_expired_demo_key_is_401(self):
+        key, raw = ApiKey.generate()
+        key.expires_at = timezone.now() - timedelta(hours=1)
+        key.save()
+        r = self.client.post(
+            "/api/v1/send",
+            data=self._body(),
+            content_type="application/json",
+            HTTP_AUTHORIZATION=f"Bearer {raw}",
+        )
+        self.assertEqual(r.status_code, 401)
+
+    @patch("core.services.webpush")
+    def test_demo_key_reaches_only_its_own_subs(self, mock_webpush):
+        key, raw = ApiKey.generate()
+        # An owner subscription under "bilal" (no key) + a demo sub owned by the key.
+        Subscription.objects.create(
+            label="bilal", endpoint="https://push.example/owner", p256dh="p", auth="a"
+        )
+        Subscription.objects.create(
+            label=key.label, endpoint="https://push.example/demo", p256dh="p", auth="a", api_key=key
+        )
+        # Demo key → its own label: reaches its one sub.
+        own = self.client.post(
+            "/api/v1/send",
+            data={"label": key.label, "notification": {"title": "hi"}},
+            content_type="application/json",
+            HTTP_AUTHORIZATION=f"Bearer {raw}",
+        )
+        self.assertEqual(own.status_code, 202)
+        self.assertEqual(own.json()["sent"], 1)
+        # Demo key → the owner's "bilal" label: scoped out, reaches nobody.
+        other = self.client.post(
+            "/api/v1/send",
+            data={"label": "bilal", "notification": {"title": "hi"}},
+            content_type="application/json",
+            HTTP_AUTHORIZATION=f"Bearer {raw}",
+        )
+        self.assertEqual(other.status_code, 202)
+        self.assertEqual(other.json()["sent"], 0)
+
+
+class ApiKeyModelTests(TestCase):
+    def test_generate_returns_raw_and_stores_only_hash(self):
+        obj, raw = ApiKey.generate()
+        self.assertTrue(raw.startswith("prk_"))
+        self.assertTrue(obj.label.startswith("demo-"))
+        self.assertEqual(obj.key_hash, ApiKey.hash_key(raw))
+        self.assertNotIn(raw, (obj.key_hash, obj.prefix))  # raw not stored
+        self.assertEqual(ApiKey.resolve(raw), obj)
+
+    def test_resolve_rejects_expired_or_inactive(self):
+        obj, raw = ApiKey.generate()
+        obj.expires_at = timezone.now() - timedelta(hours=1)
+        obj.save()
+        self.assertIsNone(ApiKey.resolve(raw))
+        obj.expires_at = timezone.now() + timedelta(hours=1)
+        obj.active = False
+        obj.save()
+        self.assertIsNone(ApiKey.resolve(raw))
+
+    def test_prune_expired_cascades_to_subscriptions(self):
+        expired, _ = ApiKey.generate()
+        expired.expires_at = timezone.now() - timedelta(hours=1)
+        expired.save()
+        Subscription.objects.create(
+            label=expired.label,
+            endpoint="https://push.example/e",
+            p256dh="p",
+            auth="a",
+            api_key=expired,
+        )
+        valid, _ = ApiKey.generate()
+        removed = ApiKey.prune_expired()
+        self.assertGreaterEqual(removed, 1)
+        self.assertFalse(ApiKey.objects.filter(pk=expired.pk).exists())
+        self.assertTrue(ApiKey.objects.filter(pk=valid.pk).exists())
+        self.assertEqual(Subscription.objects.count(), 0)  # cascade-deleted with its key
+
+
+class GenerateKeyApiTests(TestCase):
+    def test_generates_a_key(self):
+        response = self.client.post("/api/v1/keys")
+        self.assertEqual(response.status_code, 201)
+        data = response.json()
+        self.assertTrue(data["key"].startswith("prk_"))
+        self.assertTrue(data["label"].startswith("demo-"))
+        self.assertIn("expires_at", data)
+        self.assertEqual(ApiKey.objects.count(), 1)
 
 
 class SeedAdminTests(TestCase):

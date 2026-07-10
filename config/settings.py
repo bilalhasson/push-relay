@@ -58,6 +58,7 @@ INSTALLED_APPS = [
     "django.contrib.messages",
     "django.contrib.staticfiles",
     "rest_framework",
+    "drf_spectacular",
     "procrastinate.contrib.django",
     "core",
 ]
@@ -68,6 +69,20 @@ INSTALLED_APPS = [
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [],
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.AllowAny"],
+    "DEFAULT_THROTTLE_RATES": {"keygen": "10/hour"},
+    "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+}
+
+# OpenAPI schema (drf-spectacular). The interactive reference is our own page at /docs; this
+# just powers the machine-readable schema served at /api/v1/schema/.
+SPECTACULAR_SETTINGS = {
+    "TITLE": "Push Relay API",
+    "DESCRIPTION": (
+        "Send Web Push notifications. Generate a demo key at /keys, authorize at /docs, and run "
+        "any endpoint against the browser you subscribed."
+    ),
+    "VERSION": "1.0.0",
+    "SERVE_INCLUDE_SCHEMA": False,
 }
 
 MIDDLEWARE = [

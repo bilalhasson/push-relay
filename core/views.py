@@ -3,20 +3,44 @@ from pathlib import Path
 from django.conf import settings
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import render
-from rest_framework.decorators import api_view, authentication_classes, permission_classes
-from rest_framework.permissions import IsAuthenticated
+from drf_spectacular.utils import OpenApiExample, OpenApiParameter, extend_schema
+from rest_framework.decorators import (
+    api_view,
+    authentication_classes,
+    permission_classes,
+    throttle_classes,
+)
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 
 from .authentication import SendKeyAuthentication
-from .models import Subscription
-from .serializers import SendSerializer, SubscriptionSerializer
+from .models import ApiKey, Subscription
+from .serializers import (
+    GenerateKeyResponse,
+    SendResponse,
+    SendSerializer,
+    SubscriptionCreatedResponse,
+    SubscriptionSerializer,
+    VapidPublicKeyResponse,
+)
 from .services import send_to_label
 from .tasks import send_notification
+from .throttles import KeyGenThrottle
 
 
 def index(request):
     """The demo/subscribe page (frozen Phase D design)."""
     return render(request, "index.html")
+
+
+def keys_page(request):
+    """Self-serve demo: generate a key, subscribe this browser to it, then try the docs."""
+    return render(request, "keys.html")
+
+
+def docs_page(request):
+    """Custom interactive API reference (cobalt design system, live Try-it + code snippets)."""
+    return render(request, "docs.html")
 
 
 def healthz(request):
@@ -37,17 +61,78 @@ def service_worker(request):
     return response
 
 
+@extend_schema(
+    summary="Get the VAPID public key",
+    description="Public applicationServerKey the browser passes to `pushManager.subscribe()`.",
+    responses={200: VapidPublicKeyResponse},
+    examples=[
+        OpenApiExample(
+            "VAPID public key",
+            value={"publicKey": "BJ2xr8...T3s0="},
+            response_only=True,
+        )
+    ],
+)
 @api_view(["GET"])
 def vapid_public_key(request):
     """The only VAPID key the client ever sees (applicationServerKey)."""
     return Response({"publicKey": settings.VAPID_PUBLIC_KEY})
 
 
+@extend_schema(
+    methods=["POST"],
+    summary="Save a browser subscription",
+    description="Upsert a browser PushSubscription. Pass a demo `key` to bind it to that key.",
+    request=SubscriptionSerializer,
+    responses={201: SubscriptionCreatedResponse},
+    examples=[
+        OpenApiExample(
+            "Subscribe with a demo key",
+            value={
+                "label": "demo-8f2c1a",
+                "key": "prk_8f2c1a9dK3nQ7vRtY0wZ_bXeH2mLpS4uJ6oN1cA5gE",
+                "subscription": {
+                    "endpoint": "https://fcm.googleapis.com/fcm/send/eXaMpLe123",
+                    "expirationTime": None,
+                    "keys": {"p256dh": "BNcRd...9kQ", "auth": "k9xY...2fA"},
+                },
+            },
+            request_only=True,
+        ),
+        OpenApiExample(
+            "Saved",
+            value={"id": 42, "label": "demo-8f2c1a"},
+            response_only=True,
+            status_codes=["201"],
+        ),
+    ],
+)
+@extend_schema(
+    methods=["DELETE"],
+    summary="Remove a browser subscription (unsubscribe)",
+    description="Idempotent: removing an unknown or already-removed endpoint still returns 204.",
+    parameters=[
+        OpenApiParameter(
+            name="endpoint",
+            location=OpenApiParameter.QUERY,
+            required=True,
+            description="The PushSubscription endpoint to remove.",
+            examples=[
+                OpenApiExample(
+                    "FCM endpoint",
+                    value="https://fcm.googleapis.com/fcm/send/eXaMpLe123",
+                )
+            ],
+        )
+    ],
+    responses={204: None},
+)
 @api_view(["POST", "DELETE"])
 def subscriptions(request):
     """Save (upsert) a browser PushSubscription, or remove one (unsubscribe)."""
     if request.method == "DELETE":
-        endpoint = (request.data or {}).get("endpoint")
+        # Endpoint comes in as a query param (idiomatic for DELETE); tolerate a JSON body too.
+        endpoint = request.query_params.get("endpoint") or (request.data or {}).get("endpoint")
         if not endpoint:
             return Response({"detail": "endpoint is required"}, status=400)
         # Idempotent: removing an unknown/already-removed endpoint still returns 204.
@@ -60,6 +145,85 @@ def subscriptions(request):
     return Response({"id": obj.id, "label": obj.label}, status=201)
 
 
+@extend_schema(
+    summary="Generate a self-serve demo key",
+    description="Mints a namespaced, ephemeral demo key. The raw key is returned once, here only.",
+    request=None,
+    responses={201: GenerateKeyResponse},
+    examples=[
+        OpenApiExample(
+            "New demo key",
+            value={
+                "key": "prk_8f2c1a9dK3nQ7vRtY0wZ_bXeH2mLpS4uJ6oN1cA5gE",
+                "prefix": "prk_8f2c1a9d",
+                "label": "demo-8f2c1a",
+                "expires_at": "2026-07-11T09:00:00Z",
+            },
+            response_only=True,
+            status_codes=["201"],
+        )
+    ],
+)
+@api_view(["POST"])
+@permission_classes([AllowAny])
+@throttle_classes([KeyGenThrottle])
+def generate_key(request):
+    """Self-serve: mint a namespaced, ephemeral demo key. Raw key returned once here."""
+    key, raw = ApiKey.generate()
+    return Response(
+        {"key": raw, "prefix": key.prefix, "label": key.label, "expires_at": key.expires_at},
+        status=201,
+    )
+
+
+@extend_schema(
+    summary="Send a notification",
+    description=(
+        "Deliver a notification to every subscription for a label. Send now, or schedule with "
+        "`send_at` / `delay_seconds`. Authorize with your demo key (or the owner key)."
+    ),
+    request=SendSerializer,
+    responses={202: SendResponse},
+    examples=[
+        OpenApiExample(
+            "Send now",
+            value={
+                "label": "demo-8f2c1a",
+                "notification": {
+                    "title": "Deploy finished",
+                    "body": "web @ v1.4.2 is live",
+                    "url": "https://example.com/deploys/1421",
+                    "icon": "https://example.com/icon-192.png",
+                    "tag": "deploys",
+                },
+                "ttl": 3600,
+                "urgency": "high",
+            },
+            request_only=True,
+        ),
+        OpenApiExample(
+            "Schedule in 5 minutes",
+            value={
+                "label": "demo-8f2c1a",
+                "notification": {"title": "Reminder", "body": "Stand-up in 5 minutes"},
+                "delay_seconds": 300,
+            },
+            request_only=True,
+        ),
+        OpenApiExample(
+            "Immediate result",
+            value={"sent": 2, "removed": 0, "failed": 0},
+            response_only=True,
+            status_codes=["202"],
+        ),
+        OpenApiExample(
+            "Scheduled acknowledgement",
+            value={"scheduled": True},
+            response_only=True,
+            status_codes=["202"],
+        ),
+    ],
+)
 @api_view(["POST"])
 @authentication_classes([SendKeyAuthentication])
 @permission_classes([IsAuthenticated])
@@ -71,6 +235,10 @@ def send(request):
     serializer = SendSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
     data = serializer.validated_data
+
+    # Owner static key → request.auth is None (unrestricted). Self-serve demo key → request.auth is
+    # the ApiKey, which scopes the send to its own subscriptions.
+    api_key = request.auth if isinstance(request.auth, ApiKey) else None
 
     # Scheduled? Defer to the Procrastinate worker. Otherwise send synchronously now.
     schedule = {}
@@ -85,6 +253,7 @@ def send(request):
             notification=data["notification"],
             ttl=data.get("ttl"),
             urgency=data.get("urgency"),
+            api_key_id=api_key.id if api_key else None,
         )
         return Response({"scheduled": True}, status=202)
 
@@ -93,5 +262,6 @@ def send(request):
         data["notification"],
         ttl=data.get("ttl"),
         urgency=data.get("urgency"),
+        api_key=api_key,
     )
     return Response(result, status=202)

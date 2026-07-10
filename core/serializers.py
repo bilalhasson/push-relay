@@ -1,18 +1,78 @@
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
-from .models import Subscription
+from .models import ApiKey, Subscription
+
+# --- Documentation-only schemas -------------------------------------------------------------
+# The wire payloads below are validated as free-form dicts at runtime (so every field the
+# browser / caller sends passes straight through to the push payload), but we describe their
+# real shape to Swagger via `extend_schema_field` so the docs render a proper nested schema.
+
+
+class NotificationSchema(serializers.Serializer):
+    """The Web Notification shown to the subscriber."""
+
+    title = serializers.CharField(help_text="Required. Bold heading of the notification.")
+    body = serializers.CharField(required=False, help_text="Supporting line under the title.")
+    url = serializers.URLField(required=False, help_text="Opened when the notification is clicked.")
+    icon = serializers.URLField(required=False, help_text="Large icon (typically 192×192).")
+    badge = serializers.URLField(required=False, help_text="Monochrome status-bar badge.")
+    image = serializers.URLField(required=False, help_text="Hero image shown in the body.")
+    tag = serializers.CharField(required=False, help_text="Coalesces notifications sharing a tag.")
+    actions = serializers.ListField(
+        child=serializers.DictField(),
+        required=False,
+        help_text="Up to two action buttons: [{action, title, icon?}].",
+    )
+
+
+class PushKeysSchema(serializers.Serializer):
+    p256dh = serializers.CharField(help_text="Client public key (base64url).")
+    auth = serializers.CharField(help_text="Client auth secret (base64url).")
+
+
+class PushSubscriptionSchema(serializers.Serializer):
+    """The raw PushSubscription JSON from the browser's `pushManager.subscribe()`."""
+
+    endpoint = serializers.URLField()
+    expirationTime = serializers.IntegerField(allow_null=True, required=False)
+    keys = PushKeysSchema()
+
+
+@extend_schema_field(NotificationSchema)
+class NotificationField(serializers.DictField):
+    """A dict at runtime (pass-through), documented as a Notification in the schema."""
+
+
+@extend_schema_field(PushSubscriptionSchema)
+class PushSubscriptionField(serializers.DictField):
+    """A dict at runtime (pass-through), documented as a PushSubscription in the schema."""
+
+
+# --- Request serializers --------------------------------------------------------------------
 
 
 class SendSerializer(serializers.Serializer):
     """Validates a send request to POST /api/v1/send."""
 
-    label = serializers.CharField(max_length=100)
-    notification = serializers.DictField()
-    ttl = serializers.IntegerField(required=False, min_value=0)
+    label = serializers.CharField(
+        max_length=100, help_text="Delivers to every subscription registered under this label."
+    )
+    notification = NotificationField()
+    ttl = serializers.IntegerField(
+        required=False, min_value=0, help_text="Seconds the push service should retry delivery."
+    )
     urgency = serializers.ChoiceField(choices=["very-low", "low", "normal", "high"], required=False)
     # Scheduling (optional): send later instead of now. Provide at most one.
-    send_at = serializers.DateTimeField(required=False)
-    delay_seconds = serializers.IntegerField(required=False, min_value=1)
+    send_at = serializers.DateTimeField(
+        required=False,
+        help_text="Absolute time to send (ISO 8601). Mutually exclusive with delay_seconds.",
+    )
+    delay_seconds = serializers.IntegerField(
+        required=False,
+        min_value=1,
+        help_text="Send this many seconds from now. Mutually exclusive with send_at.",
+    )
 
     def validate_notification(self, value):
         if not value.get("title"):
@@ -26,10 +86,19 @@ class SendSerializer(serializers.Serializer):
 
 
 class SubscriptionSerializer(serializers.Serializer):
-    """Validates + upserts a browser PushSubscription posted by the demo page."""
+    """Validates + upserts a browser PushSubscription posted by the demo page.
 
-    label = serializers.CharField(max_length=100)
-    subscription = serializers.DictField()
+    An optional demo `key` binds the subscription to that key and namespaces its label, so a
+    self-serve key can later send only to the browsers it subscribed.
+    """
+
+    label = serializers.CharField(
+        max_length=100, help_text="Overridden by the key's namespace when a demo key is supplied."
+    )
+    subscription = PushSubscriptionField()
+    key = serializers.CharField(
+        required=False, allow_blank=True, help_text="Optional demo key from POST /api/v1/keys."
+    )
 
     def validate_subscription(self, value):
         if not value.get("endpoint"):
@@ -39,6 +108,17 @@ class SubscriptionSerializer(serializers.Serializer):
             raise serializers.ValidationError("Missing p256dh/auth keys.")
         return value
 
+    def validate(self, attrs):
+        raw_key = attrs.get("key")
+        attrs["api_key"] = None
+        if raw_key:
+            api_key = ApiKey.resolve(raw_key)
+            if api_key is None:
+                raise serializers.ValidationError({"key": "Invalid or expired key."})
+            attrs["api_key"] = api_key
+            attrs["label"] = api_key.label  # namespace the subscription to the key
+        return attrs
+
     def save(self) -> Subscription:
         sub = self.validated_data["subscription"]
         obj, _ = Subscription.objects.update_or_create(
@@ -47,6 +127,41 @@ class SubscriptionSerializer(serializers.Serializer):
                 "label": self.validated_data["label"],
                 "p256dh": sub["keys"]["p256dh"],
                 "auth": sub["keys"]["auth"],
+                "api_key": self.validated_data["api_key"],
             },
         )
         return obj
+
+
+# --- Response serializers -------------------------------------------------------------------
+
+
+class VapidPublicKeyResponse(serializers.Serializer):
+    publicKey = serializers.CharField(help_text="The applicationServerKey passed to subscribe().")
+
+
+class SubscriptionCreatedResponse(serializers.Serializer):
+    id = serializers.IntegerField()
+    label = serializers.CharField()
+
+
+class GenerateKeyResponse(serializers.Serializer):
+    key = serializers.CharField(help_text="The raw key — shown once, never retrievable again.")
+    prefix = serializers.CharField(help_text="Public identifier / namespace for this key.")
+    label = serializers.CharField()
+    expires_at = serializers.DateTimeField(help_text="Key auto-expires (ephemeral demo key).")
+
+
+class SendResponse(serializers.Serializer):
+    """Either an immediate delivery tally or a scheduled acknowledgement."""
+
+    sent = serializers.IntegerField(required=False, help_text="Immediate send: delivered count.")
+    removed = serializers.IntegerField(
+        required=False, help_text="Immediate send: stale subscriptions pruned (410/404)."
+    )
+    failed = serializers.IntegerField(
+        required=False, help_text="Immediate send: transient failures."
+    )
+    scheduled = serializers.BooleanField(
+        required=False, help_text="True when deferred to the worker."
+    )

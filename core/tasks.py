@@ -11,5 +11,22 @@ from .services import send_to_label
 
 
 @app.task(name="send_notification")
-def send_notification(label: str, notification: dict, ttl=None, urgency=None) -> dict:
-    return send_to_label(label, notification, ttl=ttl, urgency=urgency)
+def send_notification(label, notification, ttl=None, urgency=None, api_key_id=None) -> dict:
+    from .models import ApiKey
+
+    api_key = None
+    if api_key_id is not None:
+        api_key = ApiKey.objects.filter(pk=api_key_id).first()
+        if api_key is None:
+            # Scoped (demo) send, but the key expired/was pruned before firing — send to nothing.
+            return {"sent": 0, "removed": 0, "failed": 0}
+    return send_to_label(label, notification, ttl=ttl, urgency=urgency, api_key=api_key)
+
+
+@app.periodic(cron="0 * * * *")  # hourly
+@app.task(name="prune_expired_keys")
+def prune_expired_keys(timestamp: int) -> int:
+    """Delete expired self-serve keys (cascades to their subscriptions). Returns count removed."""
+    from .models import ApiKey
+
+    return ApiKey.prune_expired()

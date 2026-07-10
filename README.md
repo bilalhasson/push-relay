@@ -23,11 +23,34 @@ send notifications through Push Relay.
 - Static demo/subscribe page + Service Worker served by the app
 - Deployed on **Railway** (HTTPS — required for Web Push's secure context)
 
+## API
+
+Other apps send notifications through a small HTTP API under `/api/v1/` (base URL = your
+deployment, e.g. `https://push-relay.demo.bilalhasson.com`).
+
+Explore and run it live at **[`/docs`](https://push-relay.demo.bilalhasson.com/docs)** — an
+interactive reference where you authorize with a key and fire every endpoint against your own
+browser, with copy-paste cURL / JavaScript / Python / Bash snippets.
+
+| Method & path | Auth | Purpose |
+| --- | --- | --- |
+| `POST /api/v1/send` | Bearer key | Send (or schedule) a notification to every subscription for a label |
+| `POST /api/v1/keys` | none | Mint a self-serve, 24h demo key (scoped to its own subscriptions) |
+| `POST /api/v1/subscriptions` | none | Save a browser subscription (optionally bound to a demo key) |
+| `DELETE /api/v1/subscriptions?endpoint=…` | none | Unsubscribe one endpoint |
+| `GET /api/v1/vapid-public-key` | none | The public `applicationServerKey` |
+
+**Getting a key:** generate a scoped, ephemeral demo key on the **Keys** page (or `POST
+/api/v1/keys`) — it can only push to browsers you subscribe with it and expires in 24 hours. The
+owner sets a static `PUSH_RELAY_SEND_KEY` for unscoped, production use.
+
+Full reference (fields, responses, examples): [`docs/api.md`](docs/api.md).
+
 ## Roadmap
 
 Deploy-first walking skeleton → the core subscribe→send→receive loop → subscription lifecycle
-(incl. `410 Gone` cleanup) → rich notification payloads → an authenticated send API → optional
-scheduled pushes.
+(incl. `410 Gone` cleanup) → rich notification payloads → an authenticated send API → scheduled
+pushes → self-serve scoped demo keys + interactive API docs.
 
 ## Web Push notes
 

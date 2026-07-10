@@ -29,7 +29,10 @@
 <header class="bar">
   <div class="wrap bar__inner">
     <span class="brand"><span class="sig" aria-hidden="true"></span>push-relay</span>
-    <a class="ghlink" href="https://github.com/bilalhasson/push-relay">View source ↗</a>
+    <div class="bar__right">
+      <nav class="nav"><a href="/" aria-current="page">Demo</a><a href="/keys">Keys</a><a href="/docs">Docs</a></nav>
+      <a class="ghlink" href="https://github.com/bilalhasson/push-relay">View source ↗</a>
+    </div>
   </div>
 </header>
 
@@ -300,11 +303,10 @@ curl -X POST https://push-relay.up.railway.app<span class="k">/api/v1/send</span
         var reg = await swReady;
         var subscription = await reg.pushManager.getSubscription();
         if (subscription) {
-          await fetch("/api/v1/subscriptions", {
-            method: "DELETE",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ endpoint: subscription.endpoint }),
-          });
+          await fetch(
+            "/api/v1/subscriptions?endpoint=" + encodeURIComponent(subscription.endpoint),
+            { method: "DELETE" }
+          );
           await subscription.unsubscribe();
         }
         forgetLabel();

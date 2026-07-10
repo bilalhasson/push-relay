@@ -1,0 +1,212 @@
+{% load static %}<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Push Relay — generate a demo key</title>
+  <meta name="description" content="Mint your own scoped, ephemeral send key and try the Push Relay API against your own browser.">
+  <link rel="icon" href="{% static 'favicon.svg' %}" type="image/svg+xml">
+  <link rel="icon" href="{% static 'favicon.ico' %}" sizes="any">
+  <link rel="apple-touch-icon" href="{% static 'apple-touch-icon.png' %}">
+  <meta name="theme-color" content="#F5F6F8" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0C1017" media="(prefers-color-scheme: dark)">
+  <link rel="stylesheet" href="{% static 'app.css' %}">
+  <style>
+    .keyrow{display:flex;gap:var(--s2);margin:var(--s5) 0 var(--s3);}
+    .keyrow input{flex:1;font-family:var(--mono);font-size:.9rem;padding:12px 14px;border-radius:var(--r-md);border:1px solid var(--line);background:var(--ground);color:var(--ink);}
+    .copybtn{white-space:nowrap;padding:12px 16px;border-radius:var(--r-md);border:1px solid var(--line);background:var(--surface-2);color:var(--ink);font-family:var(--mono);font-size:.85rem;font-weight:600;cursor:pointer;}
+    .copybtn[data-copied="true"]{background:var(--accent-soft);color:var(--accent-strong);border-color:transparent;}
+    .keymeta{font-family:var(--mono);font-size:.8rem;color:var(--muted);}
+    .keymeta b{color:var(--ink);}
+    .btn--block{width:100%;margin-top:var(--s4);}
+    a.doclink{display:inline-block;margin-top:var(--s5);font-family:var(--mono);font-weight:600;color:var(--accent-strong);text-decoration:none;}
+  </style>
+</head>
+<body>
+
+<header class="bar">
+  <div class="wrap bar__inner">
+    <span class="brand"><span class="sig" aria-hidden="true"></span>push-relay</span>
+    <div class="bar__right">
+      <nav class="nav"><a href="/">Demo</a><a href="/keys" aria-current="page">Keys</a><a href="/docs">Docs</a></nav>
+      <a class="ghlink" href="https://github.com/bilalhasson/push-relay">View source ↗</a>
+    </div>
+  </div>
+</header>
+
+<main>
+  <section class="hero" style="padding-block:var(--s8) var(--s6)">
+    <div class="wrap">
+      <p class="eyebrow">Try it yourself</p>
+      <h1 style="font-size:clamp(1.8rem,5vw,2.6rem);font-weight:800">Generate a demo key</h1>
+      <p class="lede">Mint your own send key, subscribe this browser to it, then fire real notifications from the API docs. Your key is scoped to you and self-destructs after 24 hours — nothing you do can reach anyone else.</p>
+
+      <div class="card" id="card" data-state="idle">
+        <div class="card__top">
+          <span class="card__label">Demo API key</span>
+          <span class="pill" id="pill"><span class="dot"></span><span id="pillText">No key yet</span></span>
+        </div>
+
+        <!-- idle -->
+        <div class="panel" data-for="idle" data-active="true">
+          <h2>Get a key</h2>
+          <p>One click. You’ll see it once — copy it somewhere safe. It can only push to browsers you subscribe with it, and it expires in 24 hours.</p>
+          <button class="btn btn--primary btn--block" id="genBtn" type="button">Generate demo key</button>
+          <p class="statusline">status: <b>no key</b> · public · rate-limited</p>
+        </div>
+
+        <!-- generated -->
+        <div class="panel" data-for="generated">
+          <h2>Your demo key <span aria-hidden="true">🔑</span></h2>
+          <p>Copy it now — for your security we won’t show it again.</p>
+          <div class="keyrow">
+            <input id="keyField" type="text" readonly value="">
+            <button class="copybtn" id="copyBtn" type="button">Copy</button>
+          </div>
+          <p class="keymeta">label <b id="labelOut">—</b> · expires <b id="expOut">in 24h</b></p>
+          <div class="steps" style="margin-top:var(--s5)">
+            <div class="step"><span class="step__n">1</span><div><h3 style="font-size:1rem">Keep the key</h3><p>Put it in your app as <code>PUSH_RELAY_SEND_KEY</code>.</p></div></div>
+            <div class="step"><span class="step__n">2</span><div><h3 style="font-size:1rem">Subscribe this browser</h3><p>So the key has somewhere to send.</p></div></div>
+            <div class="step"><span class="step__n">3</span><div><h3 style="font-size:1rem">Try the API</h3><p>Open the docs, Authorize with your key, and send.</p></div></div>
+          </div>
+          <button class="btn btn--primary btn--block" id="subBtn" type="button">Subscribe this browser</button>
+          <p class="statusline" id="genStatus">status: <b>key issued</b> · scoped to label <b id="labelStatus">—</b></p>
+        </div>
+
+        <!-- subscribed -->
+        <div class="panel" data-for="subscribed">
+          <h2>Subscribed <span aria-hidden="true">🎉</span></h2>
+          <p>This browser is now subscribed as <b class="mono" id="subLabel">—</b>. Open the API docs, click <b>Authorize</b>, paste your key, and <b>Try it out</b> — the notification lands here.</p>
+          <a class="doclink" href="/docs">Open the API docs →</a>
+          <p class="statusline">status: <b>subscribed</b> · ready to send</p>
+        </div>
+
+        <!-- rate-limited -->
+        <div class="panel" data-for="limited">
+          <h2>Easy there <span aria-hidden="true">🙂</span></h2>
+          <p>You’ve generated a few keys already. Give it a minute before minting another.</p>
+          <div class="note note--warn"><b>Rate limit reached.</b> Key generation is capped per visitor. Any key you already have still works.</div>
+          <button class="btn btn--ghost btn--block" data-go="idle" type="button">Back</button>
+          <p class="statusline">status: <b>rate-limited</b></p>
+        </div>
+
+        <!-- error -->
+        <div class="panel" data-for="error">
+          <h2>That didn’t work</h2>
+          <p id="errMsg">Something went wrong. Please try again.</p>
+          <button class="btn btn--primary btn--block" data-go="idle" type="button">Try again</button>
+          <p class="statusline">status: <b>error</b></p>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+  (function () {
+    var card = document.getElementById("card");
+    var panels = card.querySelectorAll(".panel");
+    var pill = document.getElementById("pill");
+    var pillText = document.getElementById("pillText");
+    var genBtn = document.getElementById("genBtn");
+    var copyBtn = document.getElementById("copyBtn");
+    var subBtn = document.getElementById("subBtn");
+    var keyField = document.getElementById("keyField");
+
+    var PILL = {
+      idle: { text: "No key yet", tone: "" },
+      generated: { text: "Key issued", tone: "live" },
+      subscribed: { text: "Subscribed", tone: "live" },
+      limited: { text: "Rate-limited", tone: "warn" },
+      error: { text: "Error", tone: "danger" },
+    };
+    // In-memory only — the raw key is never persisted to storage.
+    var currentKey = null;
+    var currentLabel = null;
+
+    function show(state) {
+      panels.forEach(function (p) { p.setAttribute("data-active", p.getAttribute("data-for") === state ? "true" : "false"); });
+      var m = PILL[state] || PILL.idle;
+      pillText.textContent = m.text;
+      if (m.tone) pill.setAttribute("data-tone", m.tone); else pill.removeAttribute("data-tone");
+      card.setAttribute("data-state", state);
+    }
+    function fail(msg) { document.getElementById("errMsg").textContent = msg; show("error"); }
+
+    function urlB64ToUint8Array(base64) {
+      var pad = "=".repeat((4 - (base64.length % 4)) % 4);
+      var b64 = (base64 + pad).replace(/-/g, "+").replace(/_/g, "/");
+      var raw = atob(b64);
+      var out = new Uint8Array(raw.length);
+      for (var i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+      return out;
+    }
+
+    async function generate() {
+      genBtn.disabled = true;
+      try {
+        var r = await fetch("/api/v1/keys", { method: "POST" });
+        if (r.status === 429) return show("limited");
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        var data = await r.json();
+        currentKey = data.key;
+        currentLabel = data.label;
+        keyField.value = data.key;
+        document.getElementById("labelOut").textContent = data.label;
+        document.getElementById("labelStatus").textContent = data.label;
+        show("generated");
+      } catch (e) {
+        fail("Couldn’t generate a key: " + (e && e.message ? e.message : e));
+      } finally {
+        genBtn.disabled = false;
+      }
+    }
+
+    async function copyKey() {
+      try { await navigator.clipboard.writeText(currentKey || keyField.value); } catch (e) {}
+      copyBtn.textContent = "Copied ✓";
+      copyBtn.setAttribute("data-copied", "true");
+    }
+
+    async function subscribe() {
+      if (!("serviceWorker" in navigator) || !("PushManager" in window)) {
+        return fail("This browser doesn’t support Web Push. Use desktop/Android Chrome, Firefox, or Edge.");
+      }
+      subBtn.disabled = true;
+      try {
+        var permission = await Notification.requestPermission();
+        if (permission !== "granted") { subBtn.disabled = false; return; }
+        await navigator.serviceWorker.register("/sw.js");
+        var reg = await navigator.serviceWorker.ready;
+        var publicKey = (await (await fetch("/api/v1/vapid-public-key")).json()).publicKey;
+        var subscription = await reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlB64ToUint8Array(publicKey),
+        });
+        var save = await fetch("/api/v1/subscriptions", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ label: currentLabel, subscription: subscription.toJSON(), key: currentKey }),
+        });
+        if (!save.ok) throw new Error("save failed (" + save.status + ")");
+        document.getElementById("subLabel").textContent = currentLabel;
+        show("subscribed");
+      } catch (e) {
+        fail("Couldn’t subscribe this browser: " + (e && e.message ? e.message : e));
+      } finally {
+        subBtn.disabled = false;
+      }
+    }
+
+    genBtn.addEventListener("click", generate);
+    copyBtn.addEventListener("click", copyKey);
+    subBtn.addEventListener("click", subscribe);
+    document.addEventListener("click", function (e) {
+      var t = e.target.closest("[data-go]");
+      if (t) show(t.getAttribute("data-go"));
+    });
+    show("idle");
+  })();
+</script>
+</body>
+</html>

@@ -1,8 +1,11 @@
 import hmac
 
 from django.conf import settings
+from drf_spectacular.extensions import OpenApiAuthenticationExtension
 from rest_framework.authentication import BaseAuthentication
 from rest_framework.exceptions import AuthenticationFailed
+
+from .models import ApiKey
 
 
 class ServicePrincipal:
@@ -31,13 +34,35 @@ class SendKeyAuthentication(BaseAuthentication):
             return None  # no credentials → IsAuthenticated denies with 401
 
         provided = header[len(prefix) :].strip()
-        expected = settings.PUSH_RELAY_SEND_KEY
-        if not expected or not hmac.compare_digest(provided, expected):
-            raise AuthenticationFailed("Invalid API key.")
 
-        # Authenticated as a keyed service caller (no user model involved).
-        return (SERVICE_PRINCIPAL, None)
+        # Owner's static key — unrestricted (real consumers like the uptime monitor). request.auth
+        # is None to signal "no scope".
+        expected = settings.PUSH_RELAY_SEND_KEY
+        if expected and hmac.compare_digest(provided, expected):
+            return (SERVICE_PRINCIPAL, None)
+
+        # Self-serve demo key — request.auth carries the ApiKey so the send path can scope to its
+        # own subscriptions only.
+        api_key = ApiKey.resolve(provided)
+        if api_key is not None:
+            return (SERVICE_PRINCIPAL, api_key)
+
+        raise AuthenticationFailed("Invalid or expired API key.")
 
     def authenticate_header(self, request):
         # Presence of this makes DRF respond 401 (not 403) when unauthenticated.
         return self.keyword
+
+
+class SendKeyScheme(OpenApiAuthenticationExtension):
+    """Advertise the send auth as HTTP Bearer so Swagger UI shows an Authorize field."""
+
+    target_class = "core.authentication.SendKeyAuthentication"
+    name = "SendKey"
+
+    def get_security_definition(self, auto_schema):
+        return {
+            "type": "http",
+            "scheme": "bearer",
+            "description": "Owner static key, or a self-serve demo key generated at /keys.",
+        }

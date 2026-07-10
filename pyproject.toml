@@ -39,3 +39,7 @@ select = ["E", "F", "I", "UP", "B", "DJ"]
 [tool.pytest.ini_options]
 DJANGO_SETTINGS_MODULE = "config.settings"
 python_files = ["tests.py", "test_*.py"]
+# The Python client SDK under clients/ has its own standalone test suite (no Django); the
+# root run is the Django app only.
+testpaths = ["core"]
+addopts = "--ignore=clients"

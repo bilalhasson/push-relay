@@ -74,3 +74,9 @@ jobs:
       - name: Tests (pytest)
         if: steps.detect.outputs.exists == 'true'
         run: pytest -q
+
+      - name: Client SDK tests (clients/python)
+        if: steps.detect.outputs.exists == 'true'
+        run: |
+          pip install -e clients/python
+          cd clients/python && pytest -q

@@ -1,0 +1,31 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "push-relay"
+version = "0.1.0"
+description = "Python client for the Push Relay Web Push send API."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["requests>=2.31"]
+authors = [{ name = "Bilal Hasson" }]
+keywords = ["web-push", "notifications", "push-relay"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Intended Audience :: Developers",
+    "Topic :: Communications",
+]
+
+[project.urls]
+Homepage = "https://github.com/bilalhasson/push-relay"
+Documentation = "https://push-relay.demo.bilalhasson.com/docs"
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/push_relay"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

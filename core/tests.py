@@ -1,5 +1,8 @@
+import os
 from unittest.mock import patch
 
+from django.contrib.auth import get_user_model
+from django.core.management import call_command
 from django.test import SimpleTestCase, TestCase, override_settings
 from pywebpush import WebPushException
 
@@ -63,6 +66,45 @@ class SubscriptionApiTests(TestCase):
         )
         self.assertEqual(response.status_code, 400)
 
+    def test_delete_unsubscribes(self):
+        self.client.post(
+            "/api/v1/subscriptions", data=self._payload(), content_type="application/json"
+        )
+        response = self.client.delete(
+            "/api/v1/subscriptions",
+            data={"endpoint": "https://push.example/abc"},
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 204)
+        self.assertEqual(Subscription.objects.count(), 0)
+
+    def test_delete_requires_endpoint(self):
+        response = self.client.delete(
+            "/api/v1/subscriptions", data={}, content_type="application/json"
+        )
+        self.assertEqual(response.status_code, 400)
+
+    def test_delete_unknown_is_idempotent(self):
+        response = self.client.delete(
+            "/api/v1/subscriptions",
+            data={"endpoint": "https://push.example/never-existed"},
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 204)
+
+    def test_multiple_devices_per_label(self):
+        self.client.post(
+            "/api/v1/subscriptions",
+            data=self._payload("https://push.example/device-a"),
+            content_type="application/json",
+        )
+        self.client.post(
+            "/api/v1/subscriptions",
+            data=self._payload("https://push.example/device-b"),
+            content_type="application/json",
+        )
+        self.assertEqual(Subscription.objects.filter(label="bilal").count(), 2)
+
 
 class SendServiceTests(TestCase):
     def setUp(self):
@@ -83,3 +125,30 @@ class SendServiceTests(TestCase):
         counts = services.send_to_label("bilal", {"title": "t", "body": "b"})
         self.assertEqual(counts["removed"], 1)
         self.assertFalse(Subscription.objects.filter(pk=self.sub.pk).exists())
+
+
+class SeedAdminTests(TestCase):
+    def test_creates_admin_when_password_set(self):
+        user_model = get_user_model()
+        with patch.dict(os.environ, {"ADMIN_PASSWORD": "s3cret"}):
+            call_command("seed_admin")
+        user = user_model.objects.get(username="admin")
+        self.assertTrue(user.is_superuser)
+        self.assertTrue(user.is_staff)
+        self.assertTrue(user.check_password("s3cret"))
+
+    def test_idempotent_updates_password(self):
+        user_model = get_user_model()
+        with patch.dict(os.environ, {"ADMIN_PASSWORD": "one"}):
+            call_command("seed_admin")
+        with patch.dict(os.environ, {"ADMIN_PASSWORD": "two"}):
+            call_command("seed_admin")
+        self.assertEqual(user_model.objects.filter(username="admin").count(), 1)
+        self.assertTrue(user_model.objects.get(username="admin").check_password("two"))
+
+    def test_noop_without_password(self):
+        user_model = get_user_model()
+        with patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("ADMIN_PASSWORD", None)
+            call_command("seed_admin")
+        self.assertFalse(user_model.objects.filter(username="admin").exists())

@@ -32,12 +32,16 @@ Deliver a notification to **every** live subscription for a `label`.
 | `notification.tag` | | collapse key (a new one with the same tag replaces the old) |
 | `ttl` | | seconds the push service should retry (transport) |
 | `urgency` | | `very-low` \| `low` \| `normal` \| `high` (transport) |
+| `send_at` | | ISO-8601 datetime — deliver **at** this time instead of now |
+| `delay_seconds` | | integer — deliver **in** this many seconds (use one of `send_at`/`delay_seconds`) |
 
 **Responses**
 
-- `202 Accepted` — `{ "sent": <n>, "removed": <n>, "failed": <n> }`. `removed` = dead subscriptions
-  (410/404) cleaned up during the send.
-- `400` — invalid body (e.g. missing `title`).
+- `202 Accepted`, immediate send → `{ "sent": <n>, "removed": <n>, "failed": <n> }`. `removed` =
+  dead subscriptions (410/404) cleaned up during the send.
+- `202 Accepted`, scheduled (`send_at`/`delay_seconds`) → `{ "scheduled": true }`. A background
+  worker (Procrastinate) delivers it at the requested time; counts aren't known yet.
+- `400` — invalid body (missing `title`, or both `send_at` and `delay_seconds`).
 - `401` — missing/invalid `Authorization`.
 
 > **No delivery/read receipt.** `202`/`sent` means the push service *accepted* the message, not

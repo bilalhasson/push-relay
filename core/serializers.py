@@ -10,11 +10,19 @@ class SendSerializer(serializers.Serializer):
     notification = serializers.DictField()
     ttl = serializers.IntegerField(required=False, min_value=0)
     urgency = serializers.ChoiceField(choices=["very-low", "low", "normal", "high"], required=False)
+    # Scheduling (optional): send later instead of now. Provide at most one.
+    send_at = serializers.DateTimeField(required=False)
+    delay_seconds = serializers.IntegerField(required=False, min_value=1)
 
     def validate_notification(self, value):
         if not value.get("title"):
             raise serializers.ValidationError("notification.title is required.")
         return value
+
+    def validate(self, attrs):
+        if attrs.get("send_at") and attrs.get("delay_seconds"):
+            raise serializers.ValidationError("Provide only one of send_at / delay_seconds.")
+        return attrs
 
 
 class SubscriptionSerializer(serializers.Serializer):

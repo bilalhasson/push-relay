@@ -11,6 +11,7 @@ from .authentication import SendKeyAuthentication
 from .models import Subscription
 from .serializers import SendSerializer, SubscriptionSerializer
 from .services import send_to_label
+from .tasks import send_notification
 
 
 def index(request):
@@ -70,6 +71,23 @@ def send(request):
     serializer = SendSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
     data = serializer.validated_data
+
+    # Scheduled? Defer to the Procrastinate worker. Otherwise send synchronously now.
+    schedule = {}
+    if data.get("send_at"):
+        schedule["schedule_at"] = data["send_at"]
+    elif data.get("delay_seconds"):
+        schedule["schedule_in"] = {"seconds": data["delay_seconds"]}
+
+    if schedule:
+        send_notification.configure(**schedule).defer(
+            label=data["label"],
+            notification=data["notification"],
+            ttl=data.get("ttl"),
+            urgency=data.get("urgency"),
+        )
+        return Response({"scheduled": True}, status=202)
+
     result = send_to_label(
         data["label"],
         data["notification"],

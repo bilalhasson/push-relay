@@ -189,6 +189,37 @@ class SendApiTests(TestCase):
         )
         self.assertEqual(r.status_code, 400)
 
+    @patch("core.views.send_notification")
+    def test_scheduled_send_defers(self, mock_task):
+        r = self.client.post(
+            "/api/v1/send",
+            data={
+                "label": "bilal",
+                "notification": {"title": "later"},
+                "delay_seconds": 60,
+            },
+            content_type="application/json",
+            HTTP_AUTHORIZATION="Bearer test-send-key",
+        )
+        self.assertEqual(r.status_code, 202)
+        self.assertTrue(r.json()["scheduled"])
+        mock_task.configure.assert_called_once_with(schedule_in={"seconds": 60})
+        mock_task.configure.return_value.defer.assert_called_once()
+
+    def test_rejects_both_schedule_fields(self):
+        r = self.client.post(
+            "/api/v1/send",
+            data={
+                "label": "bilal",
+                "notification": {"title": "x"},
+                "send_at": "2030-01-01T00:00:00Z",
+                "delay_seconds": 60,
+            },
+            content_type="application/json",
+            HTTP_AUTHORIZATION="Bearer test-send-key",
+        )
+        self.assertEqual(r.status_code, 400)
+
 
 class SeedAdminTests(TestCase):
     def test_creates_admin_when_password_set(self):

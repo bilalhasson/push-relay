@@ -44,9 +44,10 @@ class AppCorsMiddleware:
     @staticmethod
     def _origin_allowed(origin: str) -> bool:
         # Admin-provisioned apps are few; a scan is fine (and DB-portable vs a JSON containment
-        # query). Cache later if the app count ever grows.
+        # query). Cache later if the app count ever grows. Compare with trailing slashes stripped —
+        # an Origin header never has one, but an allow-list entry easily can.
         for app in App.objects.filter(active=True).only("allowed_origins"):
-            if origin in (app.allowed_origins or []):
+            if any(origin == o.rstrip("/") for o in (app.allowed_origins or [])):
                 return True
         return False
 

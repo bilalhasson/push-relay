@@ -104,7 +104,8 @@ class App(models.Model):
             publishable_key=publishable,
             secret_key_hash=sha256_hex(secret),
             secret_prefix=secret[:12],
-            allowed_origins=allowed_origins or [],
+            # Store origins without trailing slashes — an Origin header never has one.
+            allowed_origins=[o.rstrip("/") for o in (allowed_origins or [])],
         )
         return app, secret
 
@@ -123,7 +124,7 @@ class App(models.Model):
         return cls.objects.filter(publishable_key=key, active=True).first()
 
     def origin_allowed(self, origin: str | None) -> bool:
-        return bool(origin) and origin in (self.allowed_origins or [])
+        return bool(origin) and any(origin == o.rstrip("/") for o in (self.allowed_origins or []))
 
 
 class Subscription(models.Model):

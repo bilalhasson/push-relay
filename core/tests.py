@@ -479,6 +479,18 @@ class CreateAppCommandTests(TestCase):
         self.assertIn(app.publishable_key, text)
         self.assertIn("psk_", text)  # the secret is surfaced once here
 
+    def test_strips_trailing_slash_from_origin(self):
+        call_command(
+            "create_app",
+            "Slash",
+            "--slug",
+            "slash",
+            "--origin",
+            "https://x.example.com/",
+            stdout=StringIO(),
+        )
+        self.assertEqual(App.objects.get(slug="slash").allowed_origins, ["https://x.example.com"])
+
 
 class AppCorsTests(TestCase):
     ALLOWED = "https://app.example.com"
@@ -523,6 +535,15 @@ class AppCorsTests(TestCase):
         r = self.client.get("/api/v1/vapid-public-key")
         self.assertEqual(r.status_code, 200)
         self.assertNotIn("Access-Control-Allow-Origin", r)
+
+    def test_trailing_slash_in_stored_origin_still_matches(self):
+        # An allow-list entry may carry a trailing slash (e.g. typed into admin); an Origin header
+        # never does. The comparison must still match.
+        app, _ = App.generate("B", "b")
+        app.allowed_origins = ["https://slash.example.com/"]
+        app.save()
+        r = self.client.options("/api/v1/subscriptions", HTTP_ORIGIN="https://slash.example.com")
+        self.assertEqual(r["Access-Control-Allow-Origin"], "https://slash.example.com")
 
 
 class ApiKeyModelTests(TestCase):

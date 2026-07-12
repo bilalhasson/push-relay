@@ -6,9 +6,19 @@ a few lines, from any React/Vue/vanilla PWA. Zero dependencies.
 
 ## Install
 
+Not published to npm yet, and npm can't install a git *subdirectory* directly — so install one of
+these ways:
+
 ```bash
-npm install "git+https://github.com/bilalhasson/push-relay.git#subdirectory=clients/browser"
+# From a local checkout of the monorepo (or a sibling project):
+npm install /path/to/push-relay/clients/browser
+#   …or in a sibling app's package.json:  "push-relay-browser": "file:../push-relay/clients/browser"
+
+# From git without cloning, via gitpkg (pins the tag):
+npm install "https://gitpkg.now.sh/bilalhasson/push-relay/clients/browser?browser-sdk-v0.1.0"
 ```
+
+Publishing to npm (`npm install push-relay-browser`) is the intended long-term path.
 
 ## Two integration modes
 

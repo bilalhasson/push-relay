@@ -6,19 +6,19 @@ a few lines, from any React/Vue/vanilla PWA. Zero dependencies.
 
 ## Install
 
-Not published to npm yet, and npm can't install a git *subdirectory* directly — so install one of
-these ways:
+Published to **GitHub Packages**. Point the `@bilalhasson` scope at that registry with an `.npmrc`
+(GitHub Packages needs a token even for public packages — a PAT with `read:packages`):
 
-```bash
-# From a local checkout of the monorepo (or a sibling project):
-npm install /path/to/push-relay/clients/browser
-#   …or in a sibling app's package.json:  "push-relay-browser": "file:../push-relay/clients/browser"
-
-# From git without cloning, via gitpkg (pins the tag):
-npm install "https://gitpkg.now.sh/bilalhasson/push-relay/clients/browser?browser-sdk-v0.1.0"
+```ini
+# .npmrc
+@bilalhasson:registry=https://npm.pkg.github.com
+//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}
 ```
 
-Publishing to npm (`npm install push-relay-browser`) is the intended long-term path.
+```bash
+export NODE_AUTH_TOKEN=<github PAT with read:packages>
+npm install @bilalhasson/push-relay-browser
+```
 
 ## Two integration modes
 
@@ -27,7 +27,7 @@ key** (`ppk_…`). Requires your origin to be allow-listed on the app (CORS). No
 the subscribe half.
 
 ```ts
-import { PushRelayClient } from "push-relay-browser";
+import { PushRelayClient } from "@bilalhasson/push-relay-browser";
 
 const client = new PushRelayClient({
   baseUrl: "https://push-relay.demo.bilalhasson.com",
@@ -61,7 +61,7 @@ your (bundled) SW:
 
 ```ts
 // sw.ts (bundled by your app, served at /sw.js)
-import { pushRelayListen } from "push-relay-browser/sw";
+import { pushRelayListen } from "@bilalhasson/push-relay-browser/sw";
 pushRelayListen(self);
 ```
 

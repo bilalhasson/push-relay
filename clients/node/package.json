@@ -1,7 +1,9 @@
 {
-  "name": "push-relay",
+  "name": "@bilalhasson/push-relay",
   "version": "0.1.0",
   "description": "Node/TypeScript client for the Push Relay Web Push send API.",
+  "repository": { "type": "git", "url": "git+https://github.com/bilalhasson/push-relay.git" },
+  "publishConfig": { "registry": "https://npm.pkg.github.com" },
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",

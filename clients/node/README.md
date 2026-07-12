@@ -5,24 +5,24 @@ send API. Zero runtime dependencies — uses the global `fetch` (Node 18+).
 
 ## Install
 
-Not published to npm yet, and npm can't install a git *subdirectory* directly — so install one of
-these ways:
+Published to **GitHub Packages**. Point the `@bilalhasson` scope at that registry with an `.npmrc`
+(GitHub Packages needs a token even for public packages — a PAT with `read:packages`):
 
-```bash
-# From a local checkout of the monorepo (or a sibling project):
-npm install /path/to/push-relay/clients/node
-#   …or in a sibling app's package.json:  "push-relay": "file:../push-relay/clients/node"
-
-# From git without cloning, via gitpkg (pins the tag):
-npm install "https://gitpkg.now.sh/bilalhasson/push-relay/clients/node?node-sdk-v0.1.0"
+```ini
+# .npmrc
+@bilalhasson:registry=https://npm.pkg.github.com
+//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}
 ```
 
-Publishing to npm (`npm install push-relay`) is the intended long-term path.
+```bash
+export NODE_AUTH_TOKEN=<github PAT with read:packages>
+npm install @bilalhasson/push-relay
+```
 
 ## Usage
 
 ```ts
-import { PushRelay } from "push-relay";
+import { PushRelay } from "@bilalhasson/push-relay";
 
 const pr = new PushRelay("https://push-relay.demo.bilalhasson.com", "prk_…");
 

@@ -1,18 +1,18 @@
 # Push Relay — Architecture
 
-How Push Relay is built and how a notification actually gets from the server to a browser.
-Reflects what's implemented today (the subscribe → send → receive loop); see the end for what's
-intentionally not built yet.
+How Push Relay is built and how a notification actually gets from the server to a browser. Reflects
+what's implemented today; see the end for what's intentionally out of scope.
 
 ## What it is
 
 A small Django service that delivers **Web Push** notifications to a browser using only the W3C
 standard — **Service Worker + Push API + VAPID**. No native push (APNs/FCM directly), no mobile
-app, no polling. A browser subscribes once; the server can then push a message that the browser
-displays even with its tab (and the browser) closed.
+app, no polling. A browser subscribes once; the server can then push a message the browser displays
+even with its tab (and the browser) closed.
 
-It doubles as reusable infrastructure: other apps will call its authenticated send API instead of
-sending email (that API lands in a later phase).
+It doubles as **reusable infrastructure**: other apps call its authenticated send API — via small
+client SDKs (Python, Node, browser) — instead of sending email. A worked consumer lives in
+[`examples/react-demo`](../examples/react-demo).
 
 ## Stack
 
@@ -20,15 +20,17 @@ sending email (that API lands in a later phase).
 | --- | --- |
 | Web framework | Django 5 + Django REST Framework |
 | Web Push protocol | [`pywebpush`](https://pypi.org/project/pywebpush/) (+ `py-vapid`, `cryptography`, `http-ece`) |
+| Background jobs | [Procrastinate](https://procrastinate.readthedocs.io/) — a **Postgres-backed** task queue (no Redis, no beat) for scheduled sends + periodic key pruning |
+| API schema | drf-spectacular (machine-readable OpenAPI at `/api/v1/schema/`; the human docs at `/docs` are a custom page) |
 | Database | PostgreSQL in prod/CI (via `DATABASE_URL`), SQLite locally |
-| Static + demo page | Served by the app via WhiteNoise |
-| App server | gunicorn |
+| Static + pages | Served by the app via WhiteNoise |
+| App server | gunicorn (web) + a Procrastinate worker |
 | Hosting | Railway (HTTPS at the edge — Web Push requires a secure context) |
-| Python | 3.13 (pinned in `.python-version`) |
+| Python | pinned in `.python-version` |
 
 ## How Web Push works here
 
-Three keys make delivery possible without a middleman able to read the message:
+Two sets of keys make delivery possible without a middleman able to read the message:
 
 - **VAPID keypair** (ECDSA P-256). The server holds both keys; the browser only ever receives the
   **public** key (`applicationServerKey`). The server signs each push request as a JWT so the push
@@ -46,6 +48,7 @@ Three keys make delivery possible without a middleman able to read the message:
 sequenceDiagram
     participant B as Browser (page + Service Worker)
     participant S as Push Relay (Django)
+    participant W as Worker (Procrastinate)
     participant P as Push service (FCM/Apple/Mozilla)
 
     Note over B,S: Subscribe
@@ -54,59 +57,76 @@ sequenceDiagram
     B->>B: Notification.requestPermission()
     B->>P: pushManager.subscribe(applicationServerKey)
     P-->>B: PushSubscription (endpoint + p256dh + auth)
-    B->>S: POST /api/v1/subscriptions { label, subscription }
-    S->>S: upsert Subscription row (keyed on endpoint)
+    B->>S: POST /api/v1/subscriptions { label, subscription, key? }
+    S->>S: upsert Subscription (keyed on endpoint); bind to demo key / app
 
-    Note over S,B: Send (tab can be closed)
-    S->>S: send_test / (later) authenticated send API
-    S->>P: encrypted payload + VAPID JWT (pywebpush)
+    Note over S,P: Send (tab can be closed) — authenticated
+    S->>S: POST /api/v1/send { label, notification, ttl?, urgency?, send_at?/delay_seconds? }
+    alt scheduled
+        S->>W: defer send at time (Postgres queue)
+        W->>P: encrypted payload + VAPID JWT (pywebpush)
+    else immediate
+        S->>P: encrypted payload + VAPID JWT (pywebpush)
+    end
     P-->>B: wake Service Worker "push" event
-    B->>B: showNotification(title, body)
+    B->>B: showNotification(...) + setAppBadge(badgeCount?)
     Note over S,P: 410/404 from P → delete the dead subscription
 ```
 
 ## Code layout & layering
 
 Dependencies point one way: **HTTP layer → service layer → pywebpush / DB**. Views stay thin; the
-sending logic lives in a service module so the dev trigger, and later a Celery task and the
-authenticated API, all reuse the same path.
+sending logic lives in a service module so the dev trigger, the authenticated API, and the
+Procrastinate task all reuse one path.
 
 ```
-config/            Django project
-  settings.py      12-factor config; loads .env locally, env vars in prod
-  urls.py          route table
+config/            Django project (settings.py 12-factor, urls.py)
 core/              the app
-  models.py        Subscription
-  serializers.py   SubscriptionSerializer (validate + upsert)
-  services.py      send_to_subscription / send_to_label  ← the push "engine"
-  views.py         index, healthz, sw.js, vapid-public-key, subscriptions
-  management/commands/send_test.py   dev-only send trigger
-templates/index.html   the demo/subscribe page (frozen design)
-static/app.css         design system (extracted from the locked prototype)
-static/sw.js           Service Worker (push + notificationclick)
-static/{favicon.*,apple-touch-icon.png,og.png}
+  models.py        Subscription, ApiKey (self-serve demo keys), App (per-app keys)
+  serializers.py   Send + Subscription serializers (typed schema via extend_schema_field)
+  services.py      send_to_subscription / send_to_label  ← the push "engine" (+ scoping)
+  authentication.py SendKeyAuthentication (owner / demo key / app secret key)
+  middleware.py    AppCorsMiddleware (per-app CORS for browser-direct registration)
+  tasks.py         Procrastinate: send_notification (scheduled), prune_expired_keys (hourly)
+  throttles.py     rate limit on self-serve key generation
+  views.py         index, keys, docs, healthz, sw.js, manifest, + the /api/v1 endpoints
+  management/commands/  send_test (dev send), create_app (provision an app), seed_admin
+templates/         index.html (demo), keys.html (self-serve), docs.html (interactive reference), base.html
+static/            app.css, sw.js, install.js, app-badge.js, manifest.webmanifest, icons/badges
+clients/           client SDKs: python/ (pip), node/ + browser/ (npm, @bilalhasson/*)
+examples/react-demo/  a separate React app consuming Push Relay end to end
 ```
 
 ### Data model
 
-`Subscription` — one row per browser:
+`Subscription` — one row per browser (upserted on `endpoint`):
 
 | Field | Notes |
 | --- | --- |
-| `label` | subscriber identifier (single-user model; indexed) |
+| `label` | subscriber identifier (app-defined; indexed) |
 | `endpoint` | push-service URL, **unique** → the upsert key |
 | `p256dh`, `auth` | the browser's encryption keys |
-| `created_at` | |
+| `api_key` | FK → `ApiKey` when created by a self-serve demo key (else null) |
+| `app` | FK → `App` when created by a registered app's publishable key (else null) |
 
-`as_subscription_info()` returns the `{endpoint, keys:{p256dh, auth}}` shape `pywebpush` expects.
+`ApiKey` — self-serve **demo** key (`prk_…`): namespaced `demo-xxxx` label, sha256-hashed, **24h
+expiry**, `active`; scoped to its own subscriptions. `App` — a registered consumer: a browser-safe
+**publishable** key (`ppk_…`, register-only, `allowed_origins`) + a backend **secret** key
+(`psk_…`, hashed, sends), non-expiring, revocable.
 
 ### The send service (`core/services.py`)
 
-- `send_to_subscription(sub, notification)` → `"sent"`, `"removed"`, or `"failed"`. On a **410 Gone
-  / 404** from the push service it **deletes the dead subscription** so it's never retried.
-- `send_to_label(label, notification)` → fans out to every live subscription for a label and
-  returns per-outcome counts. A fresh VAPID claims dict is built per call (pywebpush mutates it
-  with a per-endpoint audience/expiry).
+- `send_to_subscription(sub, notification, …)` → `"sent"`, `"removed"`, or `"failed"`. On a **410
+  Gone / 404** it **deletes the dead subscription** so it's never retried.
+- `send_to_label(label, notification, *, ttl, urgency, api_key=None, app=None)` → fans out to every
+  live subscription for a label and returns per-outcome counts. When `api_key`/`app` is given the
+  query is **scoped** to that principal's own subscriptions. The `notification` dict is forwarded
+  verbatim as the encrypted payload (`title`, `body`, `url`, `icon`, `badge`, `image`, `tag`,
+  `actions`, `actionUrls`, `badgeCount`) — the Service Worker decides how to render it.
+
+**Scheduling.** `POST /api/v1/send` with `send_at` / `delay_seconds` defers a `send_notification`
+job onto the Procrastinate (Postgres) queue; an always-on worker runs it at the due time via the
+same `send_to_label`. A `@periodic` task prunes expired demo keys hourly.
 
 ## HTTP surface
 
@@ -114,85 +134,111 @@ All API routes are under `/api/v1/` so the contract can evolve.
 
 | Route | Method | Purpose |
 | --- | --- | --- |
-| `/` | GET | The demo/subscribe page |
-| `/healthz` | GET | Liveness probe (`{"status":"ok"}`) |
-| `/sw.js` | GET | Service Worker, served at the **origin root** (`Service-Worker-Allowed: /`) so its scope covers the whole site |
+| `/` · `/keys` · `/docs` | GET | Demo page · self-serve key + subscribe · interactive API reference |
+| `/healthz` | GET | Liveness probe |
+| `/sw.js` · `/manifest.webmanifest` | GET | Service Worker (root scope) · web app manifest (installable PWA) |
 | `/api/v1/vapid-public-key` | GET | The only VAPID key the client sees |
-| `/api/v1/subscriptions` | POST / DELETE | Save (upsert) a `PushSubscription`; DELETE `{endpoint}` unsubscribes (idempotent → 204) |
-| `/admin/` | GET | Django admin — inspect/manage `Subscription` rows |
+| `/api/v1/subscriptions` | POST / DELETE | Upsert a `PushSubscription` (optional `key` binds it to a demo key or app); DELETE `?endpoint=` unsubscribes (idempotent → 204) |
+| `/api/v1/send` | POST | **Authenticated** send to a label; immediate or scheduled → `202` |
+| `/api/v1/keys` | POST | Mint a self-serve demo key (rate-limited, no auth) |
+| `/api/v1/schema/` | GET | OpenAPI schema |
+| `/admin/` | GET | Django admin — Subscriptions, ApiKeys, Apps |
 
-**Auth model (today):** single-user. Subscriptions are keyed to a string `label`; there are no
-accounts. The subscription endpoints are unauthenticated and same-origin (DRF configured with no
-authentication classes, so no session/CSRF machinery); the Django admin uses its own session
-auth + CSRF, and its `admin` superuser is seeded from `ADMIN_PASSWORD` (see `seed_admin`). The
-**authenticated** "send to label X" API for other apps arrives in a later phase (static API key).
+## Auth, keys & CORS
 
-## Client
+Three send credentials, resolved by `SendKeyAuthentication` (Bearer), each scoping the send:
 
-`templates/index.html` is the frozen Phase-D design. On load it feature-detects Web Push and
-registers `/sw.js`. Clicking **Enable** runs: `requestPermission()` → fetch the VAPID public key →
-`pushManager.subscribe()` (converting the base64url key to a `Uint8Array`) → POST the subscription.
-`static/sw.js` handles the `push` event (`showNotification`) and `notificationclick` (focus an open
-tab, else open `/`).
+- **Owner key** — static `PUSH_RELAY_SEND_KEY` (env). Unscoped; trusted consumers (e.g. the uptime
+  monitor). Constant-time compare.
+- **App secret key** (`psk_…`) — a registered app; scoped to that app's subscriptions.
+- **Self-serve demo key** (`prk_…`) — scoped to its own subscriptions, 24h.
+
+**Registration** (`POST /api/v1/subscriptions`) is unauthenticated but takes an optional `key`: a
+demo key (namespaces the label) or an app **publishable** key (binds the subscription to the app).
+**CORS** (`AppCorsMiddleware`) answers `/subscriptions` + `/vapid-public-key` for origins an active
+app has allow-listed — enabling the browser-direct integration path. Requests with no `Origin`
+(backend relays) are untouched. Django admin uses its own session auth + CSRF; the `admin`
+superuser is seeded from `ADMIN_PASSWORD` (`seed_admin`).
+
+## Client SDKs & multi-app integration
+
+Any external app drops Push Relay in with a **per-app key pair** (owner-provisioned via
+`manage.py create_app`, origins allow-listed): a browser-safe **publishable** key that only
+*registers*, and a backend **secret** key that *sends*. Two integration modes:
+
+- **A · browser-direct** — the browser SDK registers straight to Push Relay with the publishable
+  key (needs the origin allow-listed for CORS).
+- **B · backend-proxied** — the browser SDK posts the subscription to the app's own backend, which
+  relays it (no CORS).
+
+Sending is always backend-side with the secret key. The SDKs:
+
+| Package | Registry | Role |
+| --- | --- | --- |
+| `@bilalhasson/push-relay-browser` | npm | subscribe (SW register → permission → subscribe → register) + a `./sw` push handler |
+| `@bilalhasson/push-relay` | npm | Node/TS backend send |
+| `push-relay` (`clients/python`) | pip (from git) | Python backend send |
+
+## Client pages & PWA
+
+`templates/` extend `base.html` (shared head + manifest + Apple PWA meta). The demo (`/`) and
+`/keys` drive the subscribe flow; `/docs` is a custom, cobalt-themed interactive reference (live
+"try it", copy-paste snippets, and an "Use in your app" guide). `static/sw.js` handles the `push`
+event (`showNotification` + `setAppBadge` from `notification.badgeCount`) and `notificationclick`.
+**Installable PWA:** the manifest + icons (192/512/maskable) make it installable; `install.js`
+offers one-click install on Chromium (`beforeinstallprompt`, a floating button) and a guided sheet
+on iOS; `app-badge.js` clears the app-icon badge when the installed app is opened/refocused.
 
 ## Configuration, secrets & security
 
-- **12-factor.** All config via environment variables. Locally, a git-ignored `.env` is loaded by
-  `settings.py`; on the host, real env vars are used. `.env.example` documents the shape.
+- **12-factor.** All config via environment variables; a git-ignored `.env` locally (loaded by
+  `settings.py`), real env vars on the host. `.env.example` documents the shape.
 - **VAPID.** `VAPID_PUBLIC_KEY` (safe, sent to clients), `VAPID_PRIVATE_KEY` (base64url(DER PKCS8),
-  **server-side only, never shipped to the browser**), `VAPID_CLAIMS_SUB`.
-- **TLS.** The app trusts `X-Forwarded-Proto` from the edge (`SECURE_PROXY_SSL_HEADER`) but does not
-  force an app-level HTTPS redirect — the platform edge already serves HTTPS. `healthcheck.railway.app`
-  is always allowed so platform healthchecks pass. `ALLOWED_HOSTS` / `CSRF_TRUSTED_ORIGINS` come from
-  explicit env vars (not from platform-computed reference vars, which aren't guaranteed on every
-  redeploy).
+  **server-side only**), `VAPID_CLAIMS_SUB`. `PUSH_RELAY_SEND_KEY` is the owner send key.
+- **Keys at rest.** Demo + app **secret** keys are stored only as sha256 hashes (shown once);
+  publishable keys are public by design.
+- **TLS.** Trusts `X-Forwarded-Proto` from the edge; no app-level HTTPS redirect (the edge serves
+  HTTPS). `ALLOWED_HOSTS` / `CSRF_TRUSTED_ORIGINS` come from explicit env vars.
 
 ## Deployment
 
-Railway builds from `requirements.txt` (nixpacks → Python) and runs the `Procfile`:
+Two processes (Railway, nixpacks → Python), from the `Procfile`:
 
 ```
-migrate --noinput  →  collectstatic --noinput  →  gunicorn config.wsgi
+web:    migrate --noinput → seed_admin → collectstatic --noinput → gunicorn config.wsgi
+worker: python manage.py procrastinate worker   # scheduled sends + periodic pruning
 ```
 
-so the schema and static assets are ready on every boot. HTTPS terminates at the edge; the service
-sits behind a small request-activated hibernation proxy (a separate always-on service) that sleeps
-it when idle to keep hosting cheap — irrelevant to the app code beyond the host/TLS notes above.
+HTTPS terminates at the edge; the web service sits behind a small request-activated hibernation
+proxy that sleeps it when idle. The React example deploys as its **own** Railway service from the
+same repo (root directory `examples/react-demo`), consuming the published npm SDKs.
 
 ## Testing & CI
 
-`pytest` (+ `pytest-django`) covers the endpoints and the send service (with `pywebpush` **mocked**
-— no real network in CI). GitHub Actions runs `ruff check`, `ruff format --check`,
-`manage.py check`, and `pytest` against a Postgres service on every push and PR.
+`pytest` (+ `pytest-django`) covers the endpoints, the send service, keys/apps, scheduling, and
+CORS — with `pywebpush` **mocked** (no real network). The SDKs have their own suites (vitest for
+Node/browser, pytest for Python). GitHub Actions runs, on every push + PR: the Django gates (`ruff`,
+`manage.py check`, `pytest` on Postgres), each SDK's typecheck/build/test, and the example build.
 
 ## Browser support & limitations
 
-Web Push behaves differently per browser, and the protocol gives the sender little visibility.
-Push Relay builds the full feature set and **degrades gracefully** rather than promising uniform
-behaviour:
+Web Push behaves differently per browser, and the protocol gives the sender little visibility. Push
+Relay builds the full feature set and **degrades gracefully**:
 
-- **`actions` (buttons) and `image`:** rendered on Chrome / Firefox / Edge; **ignored by Safari**
-  (macOS/iOS/WebKit). Safari users fall back to the notification body click → the same
-  click-to-open URL, which works everywhere.
-- **`icon` / sound on Safari:** Safari shows the site's icon (not a custom per-notification icon)
-  and sound isn't payload-controllable — both are Safari/OS behaviours we can't override.
-- **No delivery or read receipt.** The server only learns the push service **accepted** the
-  message (HTTP `201`). Whether it's *displayed* is out of our control — browser extensions
-  (ad-blockers/privacy tools), OS **Focus / Do-Not-Disturb**, and "quieter messaging" can all
-  suppress it silently, with nothing reported back.
-- **Best-effort suppression detection.** After subscribe, the client runs a self-test (silent
-  `showNotification` → `getNotifications()`); if the notification wasn't created it shows a
-  "notifications look blocked" warning. This catches *creation-level* suppression (the common
-  extension case) but **not** an already-created notification hidden by Focus/DND.
-- **iOS:** Web Push only works for sites added to the Home Screen as a PWA (iOS 16.4+); plain
-  Safari tabs are unsupported. Push Relay targets desktop + Android Chrome/Firefox/Edge.
+- **`actions` (buttons) and `image`:** Chrome / Firefox / Edge; **ignored by Safari** — Safari users
+  fall back to the body click → the same click-to-open URL, which works everywhere.
+- **App badge count** (`setAppBadge`): installed PWAs only (Android/desktop Chromium, iOS 16.4+
+  home-screen apps); a no-op in a browser tab.
+- **No delivery/read receipt.** `201`/`sent` means the push service *accepted* the message, not that
+  it was displayed — extensions, OS Focus/DND, and "quieter messaging" can suppress it silently. The
+  client runs a best-effort suppression self-test after subscribe and warns if it looks blocked.
+- **iOS:** Web Push (and app badges) work only for sites added to the Home Screen as a PWA (16.4+);
+  plain Safari tabs are unsupported.
 
-## Not built yet (roadmap)
+## Out of scope (deliberately)
 
-- **Authenticated send API:** `POST /api/v1/send` behind a static API key — what makes this
-  reusable infrastructure (and the real production send trigger).
-- **Scheduling & a real consumer:** Celery + Redis for delayed sends; wire an existing app in.
-
-*(Done: the subscribe→send→receive loop, subscription lifecycle — unsubscribe / on-load self-heal /
-`pushsubscriptionchange` / multi-device, and the rich notification payload — icon/badge/image/
-click-to-open URL/actions/TTL/urgency + the suppression self-test.)*
+- **Native mobile push (APNs/FCM directly)** — a different product; Push Relay is Web-standard only.
+- **Declarative Web Push as the primary path** — a future reliability upgrade (browser renders the
+  notification from a standard JSON payload without waking JS); support is still narrow.
+- **Self-serve app provisioning UI** — apps are owner-provisioned (`create_app`) for now.
+- Multi-tenant accounts, usage dashboards, and a message-queue microservice split.

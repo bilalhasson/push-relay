@@ -7,6 +7,7 @@ name = "push-relay"
 version = "0.2.0"
 description = "Python client for the Push Relay Web Push send API."
 readme = "README.md"
+license = "MIT"
 requires-python = ">=3.10"
 dependencies = ["requests>=2.31"]
 authors = [{ name = "Bilal Hasson" }]

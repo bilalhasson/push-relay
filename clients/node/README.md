@@ -1,12 +1,16 @@
-# push-relay (Node / TypeScript client)
+# @bilalhasson/push-relay
 
-A tiny, typed Node client for the [Push Relay](https://push-relay.demo.bilalhasson.com) Web Push
-send API. Zero runtime dependencies — uses the global `fetch` (Node 18+).
+Tiny, typed **Node/TypeScript** client for the [Push Relay](https://push-relay.demo.bilalhasson.com)
+Web Push send API. Zero runtime dependencies — uses the global `fetch` (Node 18+).
+
+- Interactive API reference: **https://push-relay.demo.bilalhasson.com/docs**
+- Source & issues: **https://github.com/bilalhasson/push-relay** (`clients/node`)
+- Browser subscribe SDK: [`@bilalhasson/push-relay-browser`](https://github.com/bilalhasson/push-relay/tree/main/clients/browser)
 
 ## Install
 
-Published to **GitHub Packages**. Point the `@bilalhasson` scope at that registry with an `.npmrc`
-(GitHub Packages needs a token even for public packages — a PAT with `read:packages`):
+Published to **GitHub Packages**, so point the `@bilalhasson` scope at that registry with an
+`.npmrc` (GitHub Packages needs a token even for public packages — a PAT with `read:packages`):
 
 ```ini
 # .npmrc
@@ -19,12 +23,12 @@ export NODE_AUTH_TOKEN=<github PAT with read:packages>
 npm install @bilalhasson/push-relay
 ```
 
-## Usage
+## Quick start
 
 ```ts
 import { PushRelay } from "@bilalhasson/push-relay";
 
-const pr = new PushRelay("https://push-relay.demo.bilalhasson.com", "prk_…");
+const pr = new PushRelay("https://push-relay.demo.bilalhasson.com", "psk_…"); // secret key
 
 // send now
 const result = await pr.send(
@@ -34,32 +38,37 @@ const result = await pr.send(
 );
 console.log(result.sent, result.removed, result.failed);
 
-// rich payload (icon/badge/image, action buttons + per-button URLs, app-icon badge count)
+// rich payload — icon/badge/image, action buttons + per-button URLs, app-icon badge count
 await pr.send("alerts", {
   title: "Deploy finished",
   body: "web @ v1.4.2 is live",
-  icon: "/static/icon-192.png",
+  icon: "https://example.com/icon-192.png",
   actions: [{ action: "view", title: "View" }],
   actionUrls: { view: "https://example.com/deploys/1421" },
   badgeCount: 3,
 });
 
-// schedule
+// schedule (provide at most one)
 await pr.send("alerts", { title: "Stand-up" }, { delaySeconds: 300 });
 await pr.send("alerts", { title: "Report" }, { sendAt: new Date("2026-07-11T09:00:00Z") });
-
-// self-serve demo key (no auth; returned once)
-const { key } = await PushRelay.generateKey("https://push-relay.demo.bilalhasson.com");
 ```
 
-## Behaviour
+The **key** is your app's secret key (`psk_…`) or the owner key. Never ship it to the browser — see
+[`@bilalhasson/push-relay-browser`](https://github.com/bilalhasson/push-relay/tree/main/clients/browser)
+for the subscribe half.
 
-- `send(...)` resolves to a `SendResult` — immediate sends fill `sent` / `removed` / `failed`; a
-  scheduled send sets `scheduled: true`.
-- Errors: `PushRelayAuthError` (401), `PushRelayValidationError` (400, carries the server message),
-  `PushRelayError` (base / other).
-- Transient failures (network, 5xx) are retried with backoff (`retries`, default 2). `timeoutMs`
-  defaults to 10s. Pass `fetch` to inject a custom implementation (used in tests).
-- Notification fields are already the wire (camelCase) shape — `actionUrls`, `badgeCount`, etc.
+## API
 
-The interactive API reference is at `/docs` on any deployment.
+| | |
+| --- | --- |
+| `new PushRelay(baseUrl, key?, opts?)` | `opts`: `{ timeoutMs = 10000, retries = 2, fetch? }` |
+| `pr.send(label, notification, opts?)` | `opts`: `{ ttl?, urgency?, sendAt?, delaySeconds? }` → `Promise<SendResult>` |
+| `PushRelay.generateKey(baseUrl, opts?)` | static, no auth → mints a self-serve demo key |
+
+- **`SendResult`** — immediate sends fill `sent` / `removed` / `failed`; a scheduled send sets
+  `scheduled: true` (`raw` holds the full response).
+- **Errors** — `PushRelayAuthError` (401), `PushRelayValidationError` (400, carries the server
+  message), `PushRelayError` (base / other).
+- Notification fields are already the wire (camelCase) shape: `title` (required), `body`, `url`,
+  `icon`, `badge`, `image`, `tag`, `actions`, `actionUrls`, `badgeCount`.
+- Transient failures (network / 5xx) are retried with backoff; inject `fetch` for testing.

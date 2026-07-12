@@ -1,13 +1,17 @@
-# push-relay-browser
+# @bilalhasson/push-relay-browser
 
 The browser half of [Push Relay](https://push-relay.demo.bilalhasson.com): subscribe a browser to
-Web Push (Service Worker + permission + `pushManager.subscribe`) and register the subscription — in
-a few lines, from any React/Vue/vanilla PWA. Zero dependencies.
+Web Push (Service Worker → permission → `pushManager.subscribe`) and register the subscription — a
+few lines from any React / Vue / vanilla PWA. Zero dependencies.
+
+- Interactive API reference: **https://push-relay.demo.bilalhasson.com/docs**
+- Source & issues: **https://github.com/bilalhasson/push-relay** (`clients/browser`)
+- Backend send SDK: [`@bilalhasson/push-relay`](https://github.com/bilalhasson/push-relay/tree/main/clients/node) (Node) · `push-relay` (Python, via pip)
 
 ## Install
 
-Published to **GitHub Packages**. Point the `@bilalhasson` scope at that registry with an `.npmrc`
-(GitHub Packages needs a token even for public packages — a PAT with `read:packages`):
+Published to **GitHub Packages**, so point the `@bilalhasson` scope at that registry with an
+`.npmrc` (GitHub Packages needs a token even for public packages — a PAT with `read:packages`):
 
 ```ini
 # .npmrc
@@ -35,7 +39,7 @@ const client = new PushRelayClient({
   serviceWorkerUrl: "/sw.js",
 });
 
-await client.subscribe("user-123");   // SW register → permission → subscribe → register
+await client.subscribe("user-123"); // SW register → permission → subscribe → register
 await client.unsubscribe();
 await client.isSubscribed();
 ```
@@ -46,13 +50,14 @@ Push Relay server-side (no CORS, no publishable key in the browser):
 ```ts
 const client = new PushRelayClient({
   baseUrl: "https://push-relay.demo.bilalhasson.com",
-  registerUrl: "/api/push/subscribe",   // your backend forwards it to Push Relay
+  registerUrl: "/api/push/subscribe", // your backend forwards it to Push Relay
 });
 await client.subscribe("user-123");
 ```
 
-Sending is always done from your backend with the **secret** key (`psk_…`) via the
-`push-relay` (Python) or `push-relay` (Node) SDK.
+**Sending** is always done from your backend with the **secret** key (`psk_…`) — via
+[`@bilalhasson/push-relay`](https://github.com/bilalhasson/push-relay/tree/main/clients/node) (Node)
+or the Python `push-relay` SDK. Never put a secret key in the browser.
 
 ## Your Service Worker
 
@@ -65,5 +70,15 @@ import { pushRelayListen } from "@bilalhasson/push-relay-browser/sw";
 pushRelayListen(self);
 ```
 
-Not bundling your SW? Copy the `push`/`notificationclick` handler from Push Relay's `static/sw.js`
+Not bundling your SW? Copy the `push` / `notificationclick` handler from Push Relay's `static/sw.js`
 into a plain `sw.js` at your root.
+
+## API
+
+| | |
+| --- | --- |
+| `new PushRelayClient(opts)` | `{ baseUrl, publishableKey? \| registerUrl?, vapidPublicKey?, serviceWorkerUrl = "/sw.js", serviceWorkerScope?, fetch? }` |
+| `client.subscribe(label)` | register SW → permission → subscribe → register → `Promise<PushSubscriptionJSON>` |
+| `client.unsubscribe()` | unsubscribe locally (+ tell Push Relay in mode A) |
+| `client.isSubscribed()` / `client.isSupported()` | `Promise<boolean>` / `boolean` |
+| `import "@bilalhasson/push-relay-browser/sw"` | `pushRelayListen(self)` — SW push + notificationclick handlers |

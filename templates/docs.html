@@ -71,6 +71,16 @@
     .ep .desc{ color:var(--muted); margin:var(--s2) 0 0; }
     .ep .desc code, .param code{ font-family:var(--mono); font-size:.86em; background:var(--surface-2); padding:1px 6px; border-radius:6px; }
 
+    /* "Use in your app" guide card */
+    .guide h2{ margin-top:0; }
+    .guide .step-desc{ color:var(--muted); margin:var(--s2) 0 0; }
+    .guide .step-desc code{ font-family:var(--mono); font-size:.86em; background:var(--surface-2); padding:1px 6px; border-radius:6px; }
+    .guide pre{ margin:var(--s2) 0 0; padding:var(--s4); overflow-x:auto; font-family:var(--mono); font-size:.82rem; line-height:1.7; color:var(--ink); background:var(--ground); border:1px solid var(--line); border-radius:var(--r-md); }
+    .guide .modes{ display:grid; gap:var(--s3); grid-template-columns:1fr 1fr; margin-top:var(--s3); }
+    .guide .mode{ background:var(--surface-2); border:1px solid var(--line); border-radius:var(--r-md); padding:var(--s4); }
+    .guide .mode b{ color:var(--ink); } .guide .mode p{ margin:4px 0 0; color:var(--muted); font-size:.9rem; }
+    @media (max-width:560px){ .guide .modes{ grid-template-columns:1fr; } }
+
     .subhead{ font-family:var(--mono); font-size:.72rem; letter-spacing:.12em; text-transform:uppercase; color:var(--muted); margin:var(--s5) 0 var(--s3); display:flex; align-items:center; gap:var(--s3); }
     .subhead.spread{ justify-content:space-between; }
     .params{ border:1px solid var(--line); border-radius:var(--r-md); overflow:hidden; }
@@ -167,6 +177,8 @@
 <main class="wrap">
   <div class="doclayout">
     <aside class="rail" id="rail">
+      <p class="grp">Guide</p>
+      <a href="#integrate"><span class="rpath">Use in your app</span></a>
       <p class="grp">Primary</p>
       <a href="#send" class="active"><span class="mtag mtag--post">POST</span><span class="rpath">/send</span></a>
       <p class="grp">Subscriptions</p>
@@ -192,6 +204,48 @@
           <div class="qstep"><span class="n">03</span><h3>Send</h3><p>Fire a notification and watch it arrive.</p></div>
         </div>
       </section>
+
+      <!-- INTEGRATE — use Push Relay in your own app -->
+      <article class="ep guide" id="integrate">
+        <h2>Use Push Relay in your own app</h2>
+        <p class="step-desc">Drop it in as your notification backend. Auth is a per-app key pair: a
+        browser-safe <b>publishable</b> key (<code>ppk_…</code>) that only <em>registers</em>
+        subscriptions, and a backend-only <b>secret</b> key (<code>psk_…</code>) that <em>sends</em>.
+        Two small SDKs do the work.</p>
+
+        <div class="subhead">1 · Get keys</div>
+        <p class="step-desc">The owner provisions an app (with your site's origins allow-listed for
+        the browser-direct path) and hands you the pair — or grab a scoped, 24-hour demo key from the
+        <a href="/keys">Keys page</a> to try it.</p>
+
+        <div class="subhead">2 · Subscribe in the browser</div>
+        <p class="step-desc"><code>@bilalhasson/push-relay-browser</code> registers the Service
+        Worker, asks permission, subscribes, and registers the subscription:</p>
+        <pre>import { PushRelayClient } from "@bilalhasson/push-relay-browser";
+
+const client = new PushRelayClient({ baseUrl: location.origin, publishableKey: "ppk_…" });
+await client.subscribe("user-123");</pre>
+        <div class="modes">
+          <div class="mode"><b>A · browser-direct</b><p>Publishable key → straight to Push Relay.
+          Your origin must be allow-listed (CORS). No backend needed to subscribe.</p></div>
+          <div class="mode"><b>B · backend-proxied</b><p>Give the client a <code>registerUrl</code>;
+          it posts the subscription to <em>your</em> backend, which relays it. No CORS.</p></div>
+        </div>
+
+        <div class="subhead">3 · Send from your backend</div>
+        <p class="step-desc">With the <b>secret</b> key (never in the browser) — Node or Python:</p>
+        <pre>// Node — @bilalhasson/push-relay
+await new PushRelay(baseUrl, "psk_…").send("user-123", { title: "Hello", body: "It works" });
+
+# Python — push-relay
+PushRelay(base_url, "psk_…").send("user-123", title="Hello", body="It works")</pre>
+
+        <p class="step-desc" style="margin-top:var(--s4)">Full install (GitHub Packages token) + API:
+        the <a href="https://github.com/bilalhasson/push-relay/tree/main/clients/browser">browser</a>,
+        <a href="https://github.com/bilalhasson/push-relay/tree/main/clients/node">Node</a>, and
+        <a href="https://github.com/bilalhasson/push-relay/tree/main/clients/python">Python</a> SDK
+        READMEs.</p>
+      </article>
 
       <!-- SEND -->
       <article class="ep" id="send">

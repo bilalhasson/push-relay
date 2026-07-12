@@ -1,6 +1,6 @@
 {
   "name": "@bilalhasson/push-relay-browser",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Browser subscribe client for Push Relay — Service Worker + permission + subscribe + register.",
   "repository": { "type": "git", "url": "git+https://github.com/bilalhasson/push-relay.git" },
   "publishConfig": { "registry": "https://npm.pkg.github.com" },

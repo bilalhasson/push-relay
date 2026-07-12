@@ -43,7 +43,9 @@ export class PushRelayClient {
     this.vapidPublicKey = opts.vapidPublicKey;
     this.swUrl = opts.serviceWorkerUrl ?? "/sw.js";
     this.swScope = opts.serviceWorkerScope;
-    this.fetchImpl = opts.fetch ?? globalThis.fetch;
+    // Bind to globalThis: a bare/detached `fetch` reference called as `this.fetchImpl(...)` runs
+    // with the wrong receiver, which browsers reject with "Illegal invocation".
+    this.fetchImpl = opts.fetch ?? globalThis.fetch.bind(globalThis);
   }
 
   /** True if this browser supports Web Push. */

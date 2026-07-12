@@ -90,6 +90,21 @@ describe("PushRelayClient", () => {
     expect(calls).toContain("https://relay.test/api/v1/vapid-public-key");
   });
 
+  it("binds global fetch so it isn't called with the wrong receiver", async () => {
+    installBrowserStubs();
+    const seen: string[] = [];
+    // Mimics the browser: native fetch throws "Illegal invocation" unless `this` is globalThis.
+    const strictFetch = function (this: unknown, url: string) {
+      if (this !== globalThis) throw new TypeError("Illegal invocation");
+      seen.push(url);
+      return { ok: true, status: 200, json: async () => ({ publicKey: "AAAA" }) } as Response;
+    };
+    vi.stubGlobal("fetch", strictFetch);
+    const client = new PushRelayClient({ baseUrl: "https://relay.test", publishableKey: "ppk_x" });
+    await client.subscribe("u1"); // uses global fetch for the VAPID key + register
+    expect(seen.length).toBeGreaterThan(0);
+  });
+
   it("throws without a label", async () => {
     installBrowserStubs();
     const { impl } = recordingFetch();

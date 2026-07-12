@@ -16,15 +16,7 @@
   }
   var isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) && !window.MSStream;
 
-  // Clear the app-icon badge whenever the app is opened or refocused. Runs BEFORE the standalone
-  // early-return below, so it also fires inside the installed PWA (where badges actually show).
-  function clearAppBadge() {
-    if (navigator.clearAppBadge) navigator.clearAppBadge().catch(function () {});
-  }
-  clearAppBadge();
-  document.addEventListener("visibilitychange", function () {
-    if (document.visibilityState === "visible") clearAppBadge();
-  });
+  // (App-icon badge clearing lives in app-badge.js, loaded on every page.)
 
   if (isStandalone()) return; // already installed — no install affordance needed
 

@@ -1,22 +1,10 @@
-{% load static %}<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Push Relay — enable browser notifications</title>
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Push Relay — enable browser notifications{% endblock %}
+
+{% block head %}
   <meta name="description" content="A tiny Web Push service. Subscribe once; get notified in the browser, even with the tab closed. No app, no email.">
-
-  <link rel="icon" href="{% static 'favicon.svg' %}" type="image/svg+xml">
-  <link rel="icon" href="{% static 'favicon.ico' %}" sizes="any">
-  <link rel="apple-touch-icon" href="{% static 'apple-touch-icon.png' %}">
-  <link rel="manifest" href="/manifest.webmanifest">
-  <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <meta name="apple-mobile-web-app-title" content="Push Relay">
-
-  <meta name="theme-color" content="#F5F6F8" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#0C1017" media="(prefers-color-scheme: dark)">
 
   <!-- Open Graph / Twitter (absolute URLs — scrapers require them) -->
   <meta property="og:title" content="Push Relay — browser notifications, no app">
@@ -26,10 +14,9 @@
   <meta property="og:image" content="{{ request.scheme }}://{{ request.get_host }}{% static 'og.png' %}">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:image" content="{{ request.scheme }}://{{ request.get_host }}{% static 'og.png' %}">
+{% endblock %}
 
-  <link rel="stylesheet" href="{% static 'app.css' %}">
-</head>
-<body>
+{% block body %}
 
 <header class="bar">
   <div class="wrap bar__inner">
@@ -403,5 +390,4 @@ curl -X POST https://push-relay.up.railway.app<span class="k">/api/v1/send</span
 </div>
 
 <script src="{% static 'install.js' %}"></script>
-</body>
-</html>
+{% endblock %}

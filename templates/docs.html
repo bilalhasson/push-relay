@@ -1,21 +1,10 @@
-{% load static %}<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Push Relay — API reference</title>
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Push Relay — API reference{% endblock %}
+
+{% block head %}
   <meta name="description" content="Interactive Push Relay API reference. Authorize with your demo key, run every endpoint against your own browser, and copy ready-made cURL / JavaScript / Python / Bash snippets.">
-  <link rel="icon" href="{% static 'favicon.svg' %}" type="image/svg+xml">
-  <link rel="icon" href="{% static 'favicon.ico' %}" sizes="any">
-  <link rel="apple-touch-icon" href="{% static 'apple-touch-icon.png' %}">
-  <link rel="manifest" href="/manifest.webmanifest">
-  <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <meta name="apple-mobile-web-app-title" content="Push Relay">
-  <meta name="theme-color" content="#F5F6F8" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#0C1017" media="(prefers-color-scheme: dark)">
-  <link rel="stylesheet" href="{% static 'app.css' %}">
   <style>
     :root{ --stack-h:118px; }
     /* docs uses a wider reference layout than the 660px marketing pages */
@@ -146,8 +135,9 @@
     }
     @media (prefers-reduced-motion:reduce){ .resp.show,.btn .spin{ animation:none; } }
   </style>
-</head>
-<body>
+{% endblock %}
+
+{% block body %}
 
 <div class="topstack">
   <header class="bar">
@@ -606,5 +596,4 @@
   }, { rootMargin:'-45% 0px -50% 0px' });
   document.querySelectorAll('.ep').forEach(function(s){ obs.observe(s); });
 </script>
-</body>
-</html>
+{% endblock %}

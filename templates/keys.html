@@ -1,21 +1,10 @@
-{% load static %}<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Push Relay — generate a demo key</title>
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Push Relay — generate a demo key{% endblock %}
+
+{% block head %}
   <meta name="description" content="Mint your own scoped, ephemeral send key and try the Push Relay API against your own browser.">
-  <link rel="icon" href="{% static 'favicon.svg' %}" type="image/svg+xml">
-  <link rel="icon" href="{% static 'favicon.ico' %}" sizes="any">
-  <link rel="apple-touch-icon" href="{% static 'apple-touch-icon.png' %}">
-  <link rel="manifest" href="/manifest.webmanifest">
-  <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <meta name="apple-mobile-web-app-title" content="Push Relay">
-  <meta name="theme-color" content="#F5F6F8" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#0C1017" media="(prefers-color-scheme: dark)">
-  <link rel="stylesheet" href="{% static 'app.css' %}">
   <style>
     .fieldlabel{display:block;font-family:var(--mono);font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:var(--s5) 0 var(--s2);}
     .keyrow{display:flex;gap:var(--s2);margin:0 0 var(--s3);}
@@ -27,8 +16,9 @@
     .btn--block{width:100%;margin-top:var(--s4);}
     a.doclink{display:inline-block;margin-top:var(--s5);font-family:var(--mono);font-weight:600;color:var(--accent-strong);text-decoration:none;}
   </style>
-</head>
-<body>
+{% endblock %}
+
+{% block body %}
 
 <header class="bar">
   <div class="wrap bar__inner">
@@ -231,5 +221,4 @@
     show("idle");
   })();
 </script>
-</body>
-</html>
+{% endblock %}

@@ -46,16 +46,33 @@ owner sets a static `PUSH_RELAY_SEND_KEY` for unscoped, production use.
 
 Full reference (fields, responses, examples): [`docs/api.md`](docs/api.md).
 
-**Client SDKs** (published on npm): [`@bilalhasson/push-relay`](clients/node) (Node) ·
-[`push-relay`](clients/python) (Python) — send from a backend; and
-[`@bilalhasson/push-relay-browser`](clients/browser) — subscribe from the browser. A worked
-integration lives in [`examples/react-demo`](examples/react-demo).
+## Client SDKs
+
+Drop Push Relay into any app with the client libraries. Two are **published on npm** (public,
+anonymous install):
+
+| Package | Registry | Use |
+| --- | --- | --- |
+| [`@bilalhasson/push-relay`](clients/node) | **npm** | Node/TS backend — send notifications |
+| [`@bilalhasson/push-relay-browser`](clients/browser) | **npm** | Browser — subscribe (Service Worker + permission + register) |
+| [`push-relay`](clients/python) | pip (from git) | Python backend — send notifications |
+
+```bash
+npm install @bilalhasson/push-relay          # backend send (Node)
+npm install @bilalhasson/push-relay-browser  # browser subscribe
+```
+
+A worked, deployed integration — a separate React app that subscribes and sends through Push Relay —
+lives in [`examples/react-demo`](examples/react-demo)
+([live demo](https://react-demo-production-79b0.up.railway.app)). Each package publishes via its
+`PUBLISH.md`.
 
 ## Roadmap
 
 Deploy-first walking skeleton → the core subscribe→send→receive loop → subscription lifecycle
 (incl. `410 Gone` cleanup) → rich notification payloads → an authenticated send API → scheduled
-pushes → self-serve scoped demo keys + interactive API docs.
+pushes → self-serve scoped demo keys + interactive API docs → Python / Node / browser client SDKs →
+installable PWA + app-icon badges → multi-app integration (per-app keys + CORS).
 
 ## Web Push notes
 

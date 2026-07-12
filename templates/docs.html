@@ -79,6 +79,8 @@
     .guide .modes{ display:grid; gap:var(--s3); grid-template-columns:1fr 1fr; margin-top:var(--s3); }
     .guide .mode{ background:var(--surface-2); border:1px solid var(--line); border-radius:var(--r-md); padding:var(--s4); }
     .guide .mode b{ color:var(--ink); } .guide .mode p{ margin:4px 0 0; color:var(--muted); font-size:.9rem; }
+    .guide .livedemo{ margin-top:var(--s5); display:flex; flex-wrap:wrap; gap:var(--s2) var(--s4); align-items:center; justify-content:space-between; background:var(--accent-soft); border-radius:var(--r-md); padding:var(--s3) var(--s4); font-size:.9rem; color:var(--muted); }
+    .guide .livedemo b{ color:var(--ink); } .guide .livedemo a{ font-weight:600; white-space:nowrap; }
     @media (max-width:560px){ .guide .modes{ grid-template-columns:1fr; } }
 
     .subhead{ font-family:var(--mono); font-size:.72rem; letter-spacing:.12em; text-transform:uppercase; color:var(--muted); margin:var(--s5) 0 var(--s3); display:flex; align-items:center; gap:var(--s3); }
@@ -246,6 +248,12 @@ PushRelay(base_url, "psk_…").send("user-123", title="Hello", body="It works")<
         <a href="https://github.com/bilalhasson/push-relay/tree/main/clients/node">Node</a>, and
         <a href="https://github.com/bilalhasson/push-relay/tree/main/clients/python">Python</a> SDK
         READMEs.</p>
+
+        <div class="livedemo">
+          <span>▶ <b>See it live</b> — a standalone React app subscribing &amp; sending through Push Relay:</span>
+          <span><a href="https://react-demo-production-79b0.up.railway.app" target="_blank" rel="noopener">live demo ↗</a>
+          · <a href="https://github.com/bilalhasson/push-relay/tree/main/examples/react-demo">source</a></span>
+        </div>
       </article>
 
       <!-- SEND -->

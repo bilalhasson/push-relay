@@ -15,6 +15,9 @@ dist/
 *.egg-info/
 .eggs/
 
+# Node (clients/node)
+node_modules/
+
 # --- Virtualenvs ---
 .venv/
 venv/

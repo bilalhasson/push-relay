@@ -35,10 +35,6 @@
   <div class="wrap bar__inner">
     <span class="brand"><span class="sig" aria-hidden="true"></span>push-relay</span>
     <div class="bar__right">
-      <button class="installbtn" id="installBtn" type="button" hidden>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
-        <span id="installBtnLabel">Install app</span>
-      </button>
       <nav class="nav"><a href="/" aria-current="page">Demo</a><a href="/keys">Keys</a><a href="/docs">Docs</a></nav>
       <a class="ghlink" href="https://github.com/bilalhasson/push-relay">View source ↗</a>
     </div>
@@ -167,7 +163,6 @@ curl -X POST https://push-relay.up.railway.app<span class="k">/api/v1/send</span
 <footer class="foot">
   <div class="wrap foot__inner">
     <span>Push Relay — Web Push · Service Worker · VAPID</span>
-    <span>Walking skeleton · Phase 0</span>
   </div>
 </footer>
 
@@ -383,6 +378,13 @@ curl -X POST https://push-relay.up.railway.app<span class="k">/api/v1/send</span
     syncOnLoad();
   })();
 </script>
+
+<!-- Install affordance: a floating action button (kept out of the top nav), shown by install.js
+     only in a browser when installable -->
+<button class="installfab" id="installBtn" type="button" hidden>
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+  <span id="installBtnLabel">Install app</span>
+</button>
 
 <!-- iOS "Add to Home Screen" guide (iOS has no programmatic install) -->
 <div class="iosheet" id="iosInstall" role="dialog" aria-modal="true" aria-label="Add Push Relay to your Home Screen" hidden>

@@ -369,17 +369,30 @@
   }
 
   /* ---------- PWA install (add to home screen) ---------- */
-  .installbtn {
-    font-family: var(--mono); font-size: .82rem; font-weight: 600; cursor: pointer;
-    color: var(--accent-strong); background: var(--accent-soft); border: 1px solid transparent;
-    border-radius: var(--r-pill); padding: 6px 14px; display: inline-flex; align-items: center; gap: 6px;
+  /* A floating action button — keeps the install affordance out of the top nav (which it would
+     otherwise overflow on mobile). Revealed by install.js only in a browser when installable. */
+  .installfab {
+    position: fixed; z-index: 70;
+    right: max(var(--s5), env(safe-area-inset-right, 0px));
+    bottom: max(var(--s5), env(safe-area-inset-bottom, 0px));
+    display: inline-flex; align-items: center; gap: 8px;
+    font-family: var(--sans); font-size: .92rem; font-weight: 650; cursor: pointer;
+    color: var(--on-accent); background: var(--accent); border: none;
+    border-radius: var(--r-pill); padding: 12px 18px; box-shadow: var(--shadow-lg);
+    transition: background var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease);
   }
-  .installbtn:hover { filter: brightness(.97); }
-  .installbtn svg { width: 14px; height: 14px; }
-  /* `display: inline-flex` above would otherwise defeat the `hidden` attribute — this restores it,
-     so the button only appears when install.js reveals it (browser + installable), never in the
-     installed standalone app. */
-  .installbtn[hidden] { display: none; }
+  .installfab:hover { background: var(--accent-strong); }
+  .installfab:active { transform: translateY(1px); }
+  .installfab svg { width: 16px; height: 16px; }
+  /* `display: inline-flex` would otherwise defeat the `hidden` attribute — this restores it, so the
+     FAB shows only when install.js reveals it (browser + installable), never in the installed app. */
+  .installfab[hidden] { display: none; }
+
+  /* Prevent iOS Safari from auto-zooming on input focus: form controls must be ≥16px on phones.
+     (The zoom otherwise sticks, forcing the user to pinch back out.) */
+  @media (max-width: 640px) {
+    input, textarea, select { font-size: 16px !important; }
+  }
 
   .iosheet { position: fixed; inset: 0; z-index: 80; display: grid; place-items: end center; background: rgba(8,12,20,.5); padding: var(--s5); }
   .iosheet[hidden] { display: none; }

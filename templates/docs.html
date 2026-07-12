@@ -580,6 +580,21 @@
   document.getElementById('body-unsubscribe').addEventListener('input', function(){ renderSnip('unsubscribe'); });
   renderAllSnips();
 
+  // Pre-fill the send target with the label the visitor generated on /keys (the label isn't a
+  // secret; the key is still pasted manually into Authorize).
+  try {
+    var storedLabel = localStorage.getItem("pr_label");
+    if (storedLabel) {
+      ["body-send", "body-subscribe"].forEach(function (id) {
+        var el = document.getElementById(id);
+        if (el) el.value = el.value.replace(/your-label/g, storedLabel);
+      });
+      SEND_BODIES.now = SEND_BODIES.now.replace(/your-label/g, storedLabel);
+      SEND_BODIES.sched = SEND_BODIES.sched.replace(/your-label/g, storedLabel);
+      renderAllSnips();
+    }
+  } catch (e) {}
+
   // Rail active-state on scroll.
   var links = Array.prototype.slice.call(document.querySelectorAll('.rail a'));
   var obs = new IntersectionObserver(function(entries){

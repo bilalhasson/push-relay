@@ -17,7 +17,8 @@
   <meta name="theme-color" content="#0C1017" media="(prefers-color-scheme: dark)">
   <link rel="stylesheet" href="{% static 'app.css' %}">
   <style>
-    .keyrow{display:flex;gap:var(--s2);margin:var(--s5) 0 var(--s3);}
+    .fieldlabel{display:block;font-family:var(--mono);font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:var(--s5) 0 var(--s2);}
+    .keyrow{display:flex;gap:var(--s2);margin:0 0 var(--s3);}
     .keyrow input{flex:1;font-family:var(--mono);font-size:.9rem;padding:12px 14px;border-radius:var(--r-md);border:1px solid var(--line);background:var(--ground);color:var(--ink);}
     .copybtn{white-space:nowrap;padding:12px 16px;border-radius:var(--r-md);border:1px solid var(--line);background:var(--surface-2);color:var(--ink);font-family:var(--mono);font-size:.85rem;font-weight:600;cursor:pointer;}
     .copybtn[data-copied="true"]{background:var(--accent-soft);color:var(--accent-strong);border-color:transparent;}
@@ -63,12 +64,18 @@
         <!-- generated -->
         <div class="panel" data-for="generated">
           <h2>Your demo key <span aria-hidden="true">🔑</span></h2>
-          <p>Copy it now — for your security we won’t show it again.</p>
+          <p>Copy both now — for your security we won’t show the key again.</p>
+          <label class="fieldlabel" for="keyField">Key — your PUSH_RELAY_SEND_KEY</label>
           <div class="keyrow">
             <input id="keyField" type="text" readonly value="">
             <button class="copybtn" id="copyBtn" type="button">Copy</button>
           </div>
-          <p class="keymeta">label <b id="labelOut">—</b> · expires <b id="expOut">in 24h</b></p>
+          <label class="fieldlabel" for="labelField">Label — where notifications are sent</label>
+          <div class="keyrow">
+            <input id="labelField" type="text" readonly value="">
+            <button class="copybtn" id="copyLabelBtn" type="button">Copy</button>
+          </div>
+          <p class="keymeta">Expires <b id="expOut">in 24h</b>. This label is pre-filled for you in the API docs.</p>
           <div class="steps" style="margin-top:var(--s5)">
             <div class="step"><span class="step__n">1</span><div><h3 style="font-size:1rem">Keep the key</h3><p>Put it in your app as <code>PUSH_RELAY_SEND_KEY</code>.</p></div></div>
             <div class="step"><span class="step__n">2</span><div><h3 style="font-size:1rem">Subscribe this browser</h3><p>So the key has somewhere to send.</p></div></div>
@@ -117,6 +124,8 @@
     var copyBtn = document.getElementById("copyBtn");
     var subBtn = document.getElementById("subBtn");
     var keyField = document.getElementById("keyField");
+    var labelField = document.getElementById("labelField");
+    var copyLabelBtn = document.getElementById("copyLabelBtn");
 
     var PILL = {
       idle: { text: "No key yet", tone: "" },
@@ -157,8 +166,10 @@
         currentKey = data.key;
         currentLabel = data.label;
         keyField.value = data.key;
-        document.getElementById("labelOut").textContent = data.label;
+        labelField.value = data.label;
         document.getElementById("labelStatus").textContent = data.label;
+        // The label isn't secret — persist it so the API docs can pre-fill the send target.
+        try { localStorage.setItem("pr_label", data.label); } catch (e) {}
         show("generated");
       } catch (e) {
         fail("Couldn’t generate a key: " + (e && e.message ? e.message : e));
@@ -171,6 +182,12 @@
       try { await navigator.clipboard.writeText(currentKey || keyField.value); } catch (e) {}
       copyBtn.textContent = "Copied ✓";
       copyBtn.setAttribute("data-copied", "true");
+    }
+
+    async function copyLabel() {
+      try { await navigator.clipboard.writeText(currentLabel || labelField.value); } catch (e) {}
+      copyLabelBtn.textContent = "Copied ✓";
+      copyLabelBtn.setAttribute("data-copied", "true");
     }
 
     async function subscribe() {
@@ -205,6 +222,7 @@
 
     genBtn.addEventListener("click", generate);
     copyBtn.addEventListener("click", copyKey);
+    copyLabelBtn.addEventListener("click", copyLabel);
     subBtn.addEventListener("click", subscribe);
     document.addEventListener("click", function (e) {
       var t = e.target.closest("[data-go]");

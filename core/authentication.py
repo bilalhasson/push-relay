@@ -5,7 +5,7 @@ from drf_spectacular.extensions import OpenApiAuthenticationExtension
 from rest_framework.authentication import BaseAuthentication
 from rest_framework.exceptions import AuthenticationFailed
 
-from .models import ApiKey
+from .models import ApiKey, App
 
 
 class ServicePrincipal:
@@ -41,6 +41,12 @@ class SendKeyAuthentication(BaseAuthentication):
         if expected and hmac.compare_digest(provided, expected):
             return (SERVICE_PRINCIPAL, None)
 
+        # Per-app secret key (`psk_…`) — request.auth carries the App so the send path can scope to
+        # that app's own subscriptions only.
+        app = App.resolve_secret(provided)
+        if app is not None:
+            return (SERVICE_PRINCIPAL, app)
+
         # Self-serve demo key — request.auth carries the ApiKey so the send path can scope to its
         # own subscriptions only.
         api_key = ApiKey.resolve(provided)
@@ -64,5 +70,6 @@ class SendKeyScheme(OpenApiAuthenticationExtension):
         return {
             "type": "http",
             "scheme": "bearer",
-            "description": "Owner static key, or a self-serve demo key generated at /keys.",
+            "description": "Owner static key, a self-serve demo key (from /keys), or a registered "
+            "app's secret key (`psk_…`).",
         }

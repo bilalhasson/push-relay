@@ -16,13 +16,17 @@ The **send** endpoint takes a bearer key:
 Authorization: Bearer <key>
 ```
 
-Two kinds of key are accepted:
+Three kinds of key are accepted:
 
 - **Owner key** — the static `PUSH_RELAY_SEND_KEY` set server-side (env var). Unscoped: it can send
   to any label. Used by trusted consumers (e.g. the uptime monitor).
-- **Self-serve demo key** — minted by anyone via `POST /api/v1/keys` (or the Keys page). Namespaced
-  and **scoped**: it can only push to the subscriptions created with it, and it expires after 24
-  hours. Keys are hashed at rest.
+- **App secret key** (`psk_…`) — a registered app's backend key (provisioned by the owner via
+  `manage.py create_app`). Non-expiring and **scoped** to that app's own subscriptions. Its paired
+  **publishable key** (`ppk_…`) is browser-safe and only *registers* subscriptions (see below).
+  Secret keys are hashed at rest.
+- **Self-serve demo key** (`prk_…`) — minted by anyone via `POST /api/v1/keys` (or the Keys page).
+  Namespaced and **scoped**: it can only push to the subscriptions created with it, and it expires
+  after 24 hours. Keys are hashed at rest.
 
 Missing or wrong key → **401**; comparison is constant-time. The subscription and key endpoints
 below are unauthenticated + same-origin (used by the demo/Keys pages and self-serve callers).

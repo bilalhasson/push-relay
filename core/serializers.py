@@ -1,7 +1,7 @@
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
-from .models import ApiKey, Subscription
+from .models import APP_PK_PREFIX, ApiKey, App, Subscription
 
 # --- Documentation-only schemas -------------------------------------------------------------
 # The wire payloads below are validated as free-form dicts at runtime (so every field the
@@ -106,7 +106,10 @@ class SubscriptionSerializer(serializers.Serializer):
     )
     subscription = PushSubscriptionField()
     key = serializers.CharField(
-        required=False, allow_blank=True, help_text="Optional demo key from POST /api/v1/keys."
+        required=False,
+        allow_blank=True,
+        help_text="Optional demo key (`prk_…` from POST /api/v1/keys) or an app publishable key "
+        "(`ppk_…`) to bind this subscription to a registered app.",
     )
 
     def validate_subscription(self, value):
@@ -120,12 +123,22 @@ class SubscriptionSerializer(serializers.Serializer):
     def validate(self, attrs):
         raw_key = attrs.get("key")
         attrs["api_key"] = None
+        attrs["app"] = None
         if raw_key:
-            api_key = ApiKey.resolve(raw_key)
-            if api_key is None:
-                raise serializers.ValidationError({"key": "Invalid or expired key."})
-            attrs["api_key"] = api_key
-            attrs["label"] = api_key.label  # namespace the subscription to the key
+            if raw_key.startswith(APP_PK_PREFIX):
+                # App publishable key — bind to the app; the app supplies its own label (e.g. a
+                # user id), so we keep it as given.
+                app = App.resolve_publishable(raw_key)
+                if app is None:
+                    raise serializers.ValidationError({"key": "Invalid or inactive app key."})
+                attrs["app"] = app
+            else:
+                # Self-serve demo key — bind + namespace the label to the key.
+                api_key = ApiKey.resolve(raw_key)
+                if api_key is None:
+                    raise serializers.ValidationError({"key": "Invalid or expired key."})
+                attrs["api_key"] = api_key
+                attrs["label"] = api_key.label
         return attrs
 
     def save(self) -> Subscription:
@@ -137,6 +150,7 @@ class SubscriptionSerializer(serializers.Serializer):
                 "p256dh": sub["keys"]["p256dh"],
                 "auth": sub["keys"]["auth"],
                 "api_key": self.validated_data["api_key"],
+                "app": self.validated_data["app"],
             },
         )
         return obj

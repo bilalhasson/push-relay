@@ -5,7 +5,13 @@ from datetime import timedelta
 from django.db import models
 from django.utils import timezone
 
-KEY_PREFIX = "prk_"
+KEY_PREFIX = "prk_"  # self-serve demo keys
+APP_PK_PREFIX = "ppk_"  # per-app publishable key (browser-safe, register-only)
+APP_SK_PREFIX = "psk_"  # per-app secret key (backend-only, send)
+
+
+def sha256_hex(raw: str) -> str:
+    return hashlib.sha256(raw.encode()).hexdigest()
 
 
 class ApiKey(models.Model):
@@ -63,6 +69,63 @@ class ApiKey(models.Model):
         return deleted
 
 
+class App(models.Model):
+    """A registered external app (Phase 10) — the durable, two-tier alternative to demo keys.
+
+    A **publishable** key (``ppk_…``, safe in the browser) can only *register* subscriptions for
+    this app, from an allow-listed origin. A **secret** key (``psk_…``, backend only, stored as a
+    hash) can *send*, scoped to this app's own subscriptions. Non-expiring; revoke via ``active``.
+    Provisioned by the owner (Django admin / ``create_app``).
+    """
+
+    name = models.CharField(max_length=100, unique=True)
+    slug = models.SlugField(max_length=50, unique=True)  # namespace
+    publishable_key = models.CharField(max_length=64, unique=True, db_index=True)  # ppk_… (public)
+    secret_key_hash = models.CharField(max_length=64, unique=True)  # sha256 of psk_…
+    secret_prefix = models.CharField(max_length=16)  # visible id, e.g. "psk_8f2c1a9d"
+    allowed_origins = models.JSONField(default=list, blank=True)  # ["https://app.example.com"]
+    active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.name} ({self.slug})"
+
+    @classmethod
+    def generate(cls, name: str, slug: str, allowed_origins: list | None = None):
+        """Create an app + its key pair. Returns (app, secret_raw). The secret is only here."""
+        publishable = APP_PK_PREFIX + secrets.token_urlsafe(24)
+        secret = APP_SK_PREFIX + secrets.token_urlsafe(32)
+        app = cls.objects.create(
+            name=name,
+            slug=slug,
+            publishable_key=publishable,
+            secret_key_hash=sha256_hex(secret),
+            secret_prefix=secret[:12],
+            allowed_origins=allowed_origins or [],
+        )
+        return app, secret
+
+    @classmethod
+    def resolve_secret(cls, raw: str):
+        """Return the active App for a raw secret key (`psk_…`), or None."""
+        if not raw or not raw.startswith(APP_SK_PREFIX):
+            return None
+        return cls.objects.filter(secret_key_hash=sha256_hex(raw), active=True).first()
+
+    @classmethod
+    def resolve_publishable(cls, key: str):
+        """Return the active App for a publishable key (`ppk_…`), or None."""
+        if not key or not key.startswith(APP_PK_PREFIX):
+            return None
+        return cls.objects.filter(publishable_key=key, active=True).first()
+
+    def origin_allowed(self, origin: str | None) -> bool:
+        return bool(origin) and origin in (self.allowed_origins or [])
+
+
 class Subscription(models.Model):
     """A single browser's Web Push subscription, tied to a subscriber label."""
 
@@ -74,6 +137,11 @@ class Subscription(models.Model):
     # subscriptions (via the static send key) leave this null.
     api_key = models.ForeignKey(
         ApiKey, null=True, blank=True, on_delete=models.CASCADE, related_name="subscriptions"
+    )
+    # Non-null for subscriptions registered by a Phase-10 App (via its publishable key): the app
+    # that owns them and may send to them. Owner + demo subscriptions leave this null.
+    app = models.ForeignKey(
+        "App", null=True, blank=True, on_delete=models.CASCADE, related_name="subscriptions"
     )
     created_at = models.DateTimeField(auto_now_add=True)
 

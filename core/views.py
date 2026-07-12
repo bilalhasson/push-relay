@@ -14,7 +14,7 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 
 from .authentication import SendKeyAuthentication
-from .models import ApiKey, Subscription
+from .models import ApiKey, App, Subscription
 from .serializers import (
     GenerateKeyResponse,
     SendResponse,
@@ -253,9 +253,10 @@ def send(request):
     serializer.is_valid(raise_exception=True)
     data = serializer.validated_data
 
-    # Owner static key → request.auth is None (unrestricted). Self-serve demo key → request.auth is
-    # the ApiKey, which scopes the send to its own subscriptions.
+    # Owner static key → request.auth is None (unrestricted). A demo ApiKey or a registered App in
+    # request.auth scopes the send to that principal's own subscriptions.
     api_key = request.auth if isinstance(request.auth, ApiKey) else None
+    app = request.auth if isinstance(request.auth, App) else None
 
     # Scheduled? Defer to the Procrastinate worker. Otherwise send synchronously now.
     schedule = {}
@@ -271,6 +272,7 @@ def send(request):
             ttl=data.get("ttl"),
             urgency=data.get("urgency"),
             api_key_id=api_key.id if api_key else None,
+            app_id=app.id if app else None,
         )
         return Response({"scheduled": True}, status=202)
 
@@ -280,5 +282,6 @@ def send(request):
         ttl=data.get("ttl"),
         urgency=data.get("urgency"),
         api_key=api_key,
+        app=app,
     )
     return Response(result, status=202)

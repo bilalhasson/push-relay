@@ -1,6 +1,7 @@
 import json
 import os
 from datetime import timedelta
+from io import StringIO
 from pathlib import Path
 from unittest.mock import patch
 
@@ -12,7 +13,7 @@ from django.utils import timezone
 from pywebpush import WebPushException
 
 from core import services
-from core.models import ApiKey, Subscription
+from core.models import ApiKey, App, Subscription
 
 
 class SkeletonTests(SimpleTestCase):
@@ -373,6 +374,110 @@ class SendApiTests(TestCase):
         )
         self.assertEqual(other.status_code, 202)
         self.assertEqual(other.json()["sent"], 0)
+
+
+class AppModelTests(TestCase):
+    def test_generate_returns_pair_and_stores_secret_hashed(self):
+        app, secret = App.generate("Acme Web", "acme", ["https://app.example.com"])
+        self.assertTrue(app.publishable_key.startswith("ppk_"))
+        self.assertTrue(secret.startswith("psk_"))
+        # secret is stored only as a hash, never in plaintext
+        self.assertNotEqual(app.secret_key_hash, secret)
+        self.assertNotIn(secret, (app.publishable_key, app.secret_prefix))
+        self.assertEqual(App.resolve_secret(secret), app)
+        self.assertEqual(App.resolve_publishable(app.publishable_key), app)
+        self.assertTrue(app.origin_allowed("https://app.example.com"))
+        self.assertFalse(app.origin_allowed("https://evil.example.com"))
+        self.assertFalse(app.origin_allowed(None))
+
+    def test_resolve_rejects_wrong_prefix_and_inactive(self):
+        app, secret = App.generate("Acme", "acme")
+        self.assertIsNone(App.resolve_secret(app.publishable_key))  # publishable is not a secret
+        self.assertIsNone(App.resolve_publishable(secret))  # secret is not publishable
+        app.active = False
+        app.save()
+        self.assertIsNone(App.resolve_secret(secret))
+        self.assertIsNone(App.resolve_publishable(app.publishable_key))
+
+
+@override_settings(PUSH_RELAY_SEND_KEY="test-send-key")
+class AppSendApiTests(TestCase):
+    @patch("core.services.webpush")
+    def test_app_secret_reaches_only_its_own_subs(self, mock_webpush):
+        app_a, secret_a = App.generate("A", "a")
+        app_b, _ = App.generate("B", "b")
+        # Same label "u1" under app A and app B, plus an owner sub under "bilal".
+        Subscription.objects.create(
+            label="u1", endpoint="https://push.example/a", p256dh="p", auth="a", app=app_a
+        )
+        Subscription.objects.create(
+            label="u1", endpoint="https://push.example/b", p256dh="p", auth="a", app=app_b
+        )
+        Subscription.objects.create(
+            label="bilal", endpoint="https://push.example/owner", p256dh="p", auth="a"
+        )
+        own = self.client.post(
+            "/api/v1/send",
+            data={"label": "u1", "notification": {"title": "hi"}},
+            content_type="application/json",
+            HTTP_AUTHORIZATION=f"Bearer {secret_a}",
+        )
+        self.assertEqual(own.status_code, 202)
+        self.assertEqual(own.json()["sent"], 1)  # only app A's "u1", not app B's
+        # App A's secret cannot reach the owner's "bilal" label.
+        other = self.client.post(
+            "/api/v1/send",
+            data={"label": "bilal", "notification": {"title": "hi"}},
+            content_type="application/json",
+            HTTP_AUTHORIZATION=f"Bearer {secret_a}",
+        )
+        self.assertEqual(other.json()["sent"], 0)
+
+    def _sub_payload(self, key, label="u1", endpoint="https://push.example/x"):
+        return {
+            "label": label,
+            "key": key,
+            "subscription": {"endpoint": endpoint, "keys": {"p256dh": "p", "auth": "a"}},
+        }
+
+    def test_register_with_publishable_key_binds_app_and_keeps_label(self):
+        app, _ = App.generate("A", "a")
+        r = self.client.post(
+            "/api/v1/subscriptions",
+            data=self._sub_payload(app.publishable_key),
+            content_type="application/json",
+        )
+        self.assertEqual(r.status_code, 201)
+        sub = Subscription.objects.get(endpoint="https://push.example/x")
+        self.assertEqual(sub.app, app)
+        self.assertEqual(sub.label, "u1")  # app-defined label kept (not namespaced)
+
+    def test_register_with_bad_publishable_key_is_400(self):
+        r = self.client.post(
+            "/api/v1/subscriptions",
+            data=self._sub_payload("ppk_nope"),
+            content_type="application/json",
+        )
+        self.assertEqual(r.status_code, 400)
+
+
+class CreateAppCommandTests(TestCase):
+    def test_creates_app_and_prints_keys_once(self):
+        out = StringIO()
+        call_command(
+            "create_app",
+            "Acme Web",
+            "--slug",
+            "acme",
+            "--origin",
+            "https://app.example.com",
+            stdout=out,
+        )
+        text = out.getvalue()
+        app = App.objects.get(slug="acme")
+        self.assertEqual(app.allowed_origins, ["https://app.example.com"])
+        self.assertIn(app.publishable_key, text)
+        self.assertIn("psk_", text)  # the secret is surfaced once here
 
 
 class ApiKeyModelTests(TestCase):

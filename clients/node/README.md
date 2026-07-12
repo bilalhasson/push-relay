@@ -9,17 +9,7 @@ Web Push send API. Zero runtime dependencies — uses the global `fetch` (Node 1
 
 ## Install
 
-Published to **GitHub Packages**, so point the `@bilalhasson` scope at that registry with an
-`.npmrc` (GitHub Packages needs a token even for public packages — a PAT with `read:packages`):
-
-```ini
-# .npmrc
-@bilalhasson:registry=https://npm.pkg.github.com
-//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}
-```
-
 ```bash
-export NODE_AUTH_TOKEN=<github PAT with read:packages>
 npm install @bilalhasson/push-relay
 ```
 

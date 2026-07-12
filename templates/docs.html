@@ -221,6 +221,7 @@
         <div class="subhead">2 · Subscribe in the browser</div>
         <p class="step-desc"><code>@bilalhasson/push-relay-browser</code> registers the Service
         Worker, asks permission, subscribes, and registers the subscription:</p>
+        <pre>npm install @bilalhasson/push-relay-browser</pre>
         <pre>import { PushRelayClient } from "@bilalhasson/push-relay-browser";
 
 const client = new PushRelayClient({ baseUrl: location.origin, publishableKey: "ppk_…" });
@@ -240,8 +241,8 @@ await new PushRelay(baseUrl, "psk_…").send("user-123", { title: "Hello", body:
 # Python — push-relay
 PushRelay(base_url, "psk_…").send("user-123", title="Hello", body="It works")</pre>
 
-        <p class="step-desc" style="margin-top:var(--s4)">Full install (GitHub Packages token) + API:
-        the <a href="https://github.com/bilalhasson/push-relay/tree/main/clients/browser">browser</a>,
+        <p class="step-desc" style="margin-top:var(--s4)">Published on npm — full API + options in the
+        <a href="https://github.com/bilalhasson/push-relay/tree/main/clients/browser">browser</a>,
         <a href="https://github.com/bilalhasson/push-relay/tree/main/clients/node">Node</a>, and
         <a href="https://github.com/bilalhasson/push-relay/tree/main/clients/python">Python</a> SDK
         READMEs.</p>

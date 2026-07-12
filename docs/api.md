@@ -23,7 +23,9 @@ Three kinds of key are accepted:
 - **App secret key** (`psk_…`) — a registered app's backend key (provisioned by the owner via
   `manage.py create_app`). Non-expiring and **scoped** to that app's own subscriptions. Its paired
   **publishable key** (`ppk_…`) is browser-safe and only *registers* subscriptions (see below).
-  Secret keys are hashed at rest.
+  Secret keys are hashed at rest. Browser-direct registration (cross-origin, from another app's
+  site) works when that origin is in the app's `allowed_origins` — those endpoints answer CORS for
+  allow-listed origins. A backend relay (no `Origin`) needs no CORS.
 - **Self-serve demo key** (`prk_…`) — minted by anyone via `POST /api/v1/keys` (or the Keys page).
   Namespaced and **scoped**: it can only push to the subscriptions created with it, and it expires
   after 24 hours. Keys are hashed at rest.

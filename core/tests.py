@@ -480,6 +480,51 @@ class CreateAppCommandTests(TestCase):
         self.assertIn("psk_", text)  # the secret is surfaced once here
 
 
+class AppCorsTests(TestCase):
+    ALLOWED = "https://app.example.com"
+    DISALLOWED = "https://evil.example.com"
+
+    def setUp(self):
+        self.app, _ = App.generate("A", "a", [self.ALLOWED])
+
+    def test_preflight_from_allowed_origin_echoes_it(self):
+        r = self.client.options("/api/v1/subscriptions", HTTP_ORIGIN=self.ALLOWED)
+        self.assertEqual(r.status_code, 204)
+        self.assertEqual(r["Access-Control-Allow-Origin"], self.ALLOWED)
+        self.assertIn("POST", r["Access-Control-Allow-Methods"])
+
+    def test_preflight_from_disallowed_origin_gets_no_cors(self):
+        r = self.client.options("/api/v1/subscriptions", HTTP_ORIGIN=self.DISALLOWED)
+        self.assertNotIn("Access-Control-Allow-Origin", r)
+
+    def test_actual_request_from_allowed_origin_gets_header(self):
+        r = self.client.post(
+            "/api/v1/subscriptions",
+            data={
+                "label": "u1",
+                "key": self.app.publishable_key,
+                "subscription": {
+                    "endpoint": "https://push.example/c",
+                    "keys": {"p256dh": "p", "auth": "a"},
+                },
+            },
+            content_type="application/json",
+            HTTP_ORIGIN=self.ALLOWED,
+        )
+        self.assertEqual(r.status_code, 201)
+        self.assertEqual(r["Access-Control-Allow-Origin"], self.ALLOWED)
+
+    def test_vapid_key_from_allowed_origin_gets_header(self):
+        r = self.client.get("/api/v1/vapid-public-key", HTTP_ORIGIN=self.ALLOWED)
+        self.assertEqual(r["Access-Control-Allow-Origin"], self.ALLOWED)
+
+    def test_no_origin_means_no_cors_headers_but_still_works(self):
+        # Mode B (backend relay) sends no Origin — unaffected.
+        r = self.client.get("/api/v1/vapid-public-key")
+        self.assertEqual(r.status_code, 200)
+        self.assertNotIn("Access-Control-Allow-Origin", r)
+
+
 class ApiKeyModelTests(TestCase):
     def test_generate_returns_raw_and_stores_only_hash(self):
         obj, raw = ApiKey.generate()

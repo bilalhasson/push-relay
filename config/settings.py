@@ -88,6 +88,9 @@ SPECTACULAR_SETTINGS = {
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
+    # Per-app CORS for the browser-direct register path (Phase 10b) — high up so it can answer
+    # preflight before CSRF/Common.
+    "core.middleware.AppCorsMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",

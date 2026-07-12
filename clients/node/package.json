@@ -1,6 +1,6 @@
 {
   "name": "@bilalhasson/push-relay",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Node/TypeScript client for the Push Relay Web Push send API.",
   "license": "MIT",
   "repository": { "type": "git", "url": "git+https://github.com/bilalhasson/push-relay.git" },

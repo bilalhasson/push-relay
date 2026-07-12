@@ -2,7 +2,7 @@
 
 All notable changes to `@bilalhasson/push-relay`. Follows [semver](https://semver.org).
 
-## Unreleased
+## 0.1.2
 - Add MIT `license` metadata + a bundled `LICENSE` file.
 
 ## 0.1.1

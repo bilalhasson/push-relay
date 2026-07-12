@@ -46,6 +46,11 @@ owner sets a static `PUSH_RELAY_SEND_KEY` for unscoped, production use.
 
 Full reference (fields, responses, examples): [`docs/api.md`](docs/api.md).
 
+**Client SDKs** (published on npm): [`@bilalhasson/push-relay`](clients/node) (Node) ·
+[`push-relay`](clients/python) (Python) — send from a backend; and
+[`@bilalhasson/push-relay-browser`](clients/browser) — subscribe from the browser. A worked
+integration lives in [`examples/react-demo`](examples/react-demo).
+
 ## Roadmap
 
 Deploy-first walking skeleton → the core subscribe→send→receive loop → subscription lifecycle

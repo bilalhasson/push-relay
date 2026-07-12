@@ -114,3 +114,18 @@ jobs:
       - run: npm run typecheck
       - run: npm run build
       - run: npm test
+
+  example-react:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: examples/react-demo
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: examples/react-demo/.nvmrc
+          cache: npm
+          cache-dependency-path: examples/react-demo/package-lock.json
+      - run: npm ci
+      - run: npm run build

@@ -1,0 +1,24 @@
+{
+  "name": "push-relay-browser",
+  "version": "0.1.0",
+  "description": "Browser subscribe client for Push Relay — Service Worker + permission + subscribe + register.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" },
+    "./sw": { "types": "./dist/sw.d.ts", "import": "./dist/sw.js" }
+  },
+  "files": ["dist"],
+  "keywords": ["web-push", "notifications", "push-relay", "service-worker"],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "prepare": "npm run build",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.3",
+    "vitest": "^2.1.8"
+  }
+}

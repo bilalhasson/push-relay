@@ -44,6 +44,26 @@ class SkeletonTests(SimpleTestCase):
         for asset in ("icon-192.png", "badge-72.png"):
             self.assertTrue((base / asset).is_file(), f"missing static/{asset}")
 
+    def test_service_worker_sets_app_badge(self):
+        sw = self.client.get("/sw.js").content.decode()
+        self.assertIn("setAppBadge", sw)
+        self.assertIn("clearAppBadge", sw)
+
+    def test_manifest_served_with_correct_type(self):
+        response = self.client.get("/manifest.webmanifest")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"], "application/manifest+json")
+        data = json.loads(response.content)
+        self.assertEqual(data["name"], "Push Relay")
+        self.assertEqual(data["display"], "standalone")
+        purposes = {icon["purpose"] for icon in data["icons"]}
+        self.assertIn("maskable", purposes)
+
+    def test_pwa_icon_assets_exist(self):
+        base = Path(settings.BASE_DIR) / "static"
+        for asset in ("icon-512.png", "icon-maskable-512.png", "manifest.webmanifest"):
+            self.assertTrue((base / asset).is_file(), f"missing static/{asset}")
+
     def test_keys_page_renders(self):
         response = self.client.get("/keys")
         self.assertEqual(response.status_code, 200)
@@ -215,6 +235,7 @@ class SendServiceTests(TestCase):
                 "image": "/hero.png",
                 "actions": [{"action": "view", "title": "View"}],
                 "actionUrls": {"view": "/go/view"},
+                "badgeCount": 3,
             },
             ttl=120,
             urgency="high",
@@ -229,6 +250,8 @@ class SendServiceTests(TestCase):
         # actions + per-action click targets pass through for notificationclick to route.
         self.assertEqual(data["actions"], [{"action": "view", "title": "View"}])
         self.assertEqual(data["actionUrls"], {"view": "/go/view"})
+        # badgeCount passes through for the SW's setAppBadge (installed PWAs).
+        self.assertEqual(data["badgeCount"], 3)
         self.assertEqual(kwargs["ttl"], 120)
         self.assertEqual(kwargs["headers"], {"Urgency": "high"})
 

@@ -61,6 +61,12 @@ def service_worker(request):
     return response
 
 
+def manifest(request):
+    """Serve the web app manifest with the correct MIME type (installable PWA)."""
+    path = Path(settings.BASE_DIR) / "static" / "manifest.webmanifest"
+    return HttpResponse(path.read_text(encoding="utf-8"), content_type="application/manifest+json")
+
+
 @extend_schema(
     summary="Get the VAPID public key",
     description="Public applicationServerKey the browser passes to `pushManager.subscribe()`.",
@@ -205,6 +211,7 @@ def generate_key(request):
                         "view": "https://example.com/deploys/1421",
                         "logs": "https://example.com/deploys/1421/logs",
                     },
+                    "badgeCount": 3,
                 },
                 "ttl": 3600,
                 "urgency": "high",

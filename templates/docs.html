@@ -8,6 +8,11 @@
   <link rel="icon" href="{% static 'favicon.svg' %}" type="image/svg+xml">
   <link rel="icon" href="{% static 'favicon.ico' %}" sizes="any">
   <link rel="apple-touch-icon" href="{% static 'apple-touch-icon.png' %}">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Push Relay">
   <meta name="theme-color" content="#F5F6F8" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#0C1017" media="(prefers-color-scheme: dark)">
   <link rel="stylesheet" href="{% static 'app.css' %}">
@@ -211,7 +216,7 @@
         <div class="subhead">Request body</div>
         <div class="params">
           <div class="param"><div><span class="pn">label<span class="req">*</span></span><span class="pt">string</span></div><div class="pd">Delivers to every subscription under this label.</div></div>
-          <div class="param"><div><span class="pn">notification<span class="req">*</span></span><span class="pt">object</span></div><div class="pd">The notification: <code>title</code> (required), <code>body</code>, <code>url</code>, <code>icon</code>, <code>badge</code>, <code>image</code>, <code>tag</code>, <code>actions</code>, <code>actionUrls</code>…</div></div>
+          <div class="param"><div><span class="pn">notification<span class="req">*</span></span><span class="pt">object</span></div><div class="pd">The notification: <code>title</code> (required), <code>body</code>, <code>url</code>, <code>icon</code>, <code>badge</code>, <code>image</code>, <code>tag</code>, <code>actions</code>, <code>actionUrls</code>, <code>badgeCount</code>…</div></div>
           <div class="param"><div><span class="pn">ttl</span><span class="pt">integer</span></div><div class="pd">Seconds the push service should retry delivery.</div></div>
           <div class="param"><div><span class="pn">urgency</span><span class="pt">enum</span></div><div class="pd">very-low · low · normal · high</div></div>
           <div class="param"><div><span class="pn">delay_seconds</span><span class="pt">integer</span></div><div class="pd">Send N seconds from now (mutually exclusive with send_at).</div></div>
@@ -235,7 +240,8 @@
     "actionUrls": {
       "view": "https://example.com/deploys/1421",
       "logs": "https://example.com/deploys/1421/logs"
-    }
+    },
+    "badgeCount": 3
   },
   "ttl": 3600,
   "urgency": "high"
@@ -485,7 +491,7 @@
 
   // Send-now / Schedule swaps the example body.
   var SEND_BODIES = {
-    now:'{\n  "label": "your-label",\n  "notification": {\n    "title": "Deploy finished",\n    "body": "web @ v1.4.2 is live",\n    "url": "https://example.com/deploys/1421",\n    "icon": "/static/icon-192.png",\n    "badge": "/static/badge-72.png",\n    "image": "/static/og.png",\n    "tag": "deploys",\n    "actions": [\n      { "action": "view", "title": "View deploy" },\n      { "action": "logs", "title": "Logs" }\n    ],\n    "actionUrls": {\n      "view": "https://example.com/deploys/1421",\n      "logs": "https://example.com/deploys/1421/logs"\n    }\n  },\n  "ttl": 3600,\n  "urgency": "high"\n}',
+    now:'{\n  "label": "your-label",\n  "notification": {\n    "title": "Deploy finished",\n    "body": "web @ v1.4.2 is live",\n    "url": "https://example.com/deploys/1421",\n    "icon": "/static/icon-192.png",\n    "badge": "/static/badge-72.png",\n    "image": "/static/og.png",\n    "tag": "deploys",\n    "actions": [\n      { "action": "view", "title": "View deploy" },\n      { "action": "logs", "title": "Logs" }\n    ],\n    "actionUrls": {\n      "view": "https://example.com/deploys/1421",\n      "logs": "https://example.com/deploys/1421/logs"\n    },\n    "badgeCount": 3\n  },\n  "ttl": 3600,\n  "urgency": "high"\n}',
     sched:'{\n  "label": "your-label",\n  "notification": { "title": "Reminder", "body": "Stand-up in 5 minutes" },\n  "delay_seconds": 300\n}'
   };
   document.querySelectorAll('.seg.exseg[data-ep="send"] button').forEach(function(tab){

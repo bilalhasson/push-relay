@@ -27,6 +27,9 @@ class Command(BaseCommand):
             default=None,
             help='JSON object of per-action URLs, e.g. \'{"open":"https://…"}\'',
         )
+        parser.add_argument(
+            "--badge-count", type=int, default=None, help="app-icon badge number (0 clears)"
+        )
         parser.add_argument("--ttl", type=int, default=None)
         parser.add_argument(
             "--urgency", default=None, choices=["very-low", "low", "normal", "high"]
@@ -41,6 +44,8 @@ class Command(BaseCommand):
             notification["actions"] = json.loads(options["actions"])
         if options["action_urls"]:
             notification["actionUrls"] = json.loads(options["action_urls"])
+        if options["badge_count"] is not None:
+            notification["badgeCount"] = options["badge_count"]
 
         result = send_to_label(
             options["label"], notification, ttl=options["ttl"], urgency=options["urgency"]

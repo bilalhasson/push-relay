@@ -12,6 +12,10 @@ self.addEventListener("activate", function (event) {
   event.waitUntil(self.clients.claim());
 });
 
+// No-op fetch handler: this SW is push-only (no offline caching), but having a fetch listener
+// satisfies the PWA installability heuristics some browsers still apply. Default network wins.
+self.addEventListener("fetch", function () {});
+
 self.addEventListener("push", function (event) {
   var data = {};
   try {
@@ -33,7 +37,24 @@ self.addEventListener("push", function (event) {
   if (data.image) options.image = data.image; // Chrome/Android; ignored elsewhere
   if (Array.isArray(data.actions)) options.actions = data.actions; // ignored on Safari
 
-  event.waitUntil(self.registration.showNotification(title, options));
+  event.waitUntil(
+    (async function () {
+      await self.registration.showNotification(title, options);
+      // App-icon badge count — installed PWA only (Android/desktop Chromium, iOS 16.4+ home
+      // screen); a no-op in a normal browser tab. Caller sets data.badgeCount; 0 clears it.
+      if (self.navigator && self.navigator.setAppBadge) {
+        try {
+          if (typeof data.badgeCount === "number" && data.badgeCount > 0) {
+            await self.navigator.setAppBadge(data.badgeCount);
+          } else if (data.badgeCount === 0) {
+            await self.navigator.clearAppBadge();
+          }
+        } catch (e) {
+          /* badging unsupported or denied — ignore */
+        }
+      }
+    })()
+  );
 });
 
 self.addEventListener("notificationclick", function (event) {

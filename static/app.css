@@ -367,3 +367,27 @@
     .spin { animation-duration: 2s; }
     * { scroll-behavior: auto; }
   }
+
+  /* ---------- PWA install (add to home screen) ---------- */
+  .installbtn {
+    font-family: var(--mono); font-size: .82rem; font-weight: 600; cursor: pointer;
+    color: var(--accent-strong); background: var(--accent-soft); border: 1px solid transparent;
+    border-radius: var(--r-pill); padding: 6px 14px; display: inline-flex; align-items: center; gap: 6px;
+  }
+  .installbtn:hover { filter: brightness(.97); }
+  .installbtn svg { width: 14px; height: 14px; }
+  /* `display: inline-flex` above would otherwise defeat the `hidden` attribute — this restores it,
+     so the button only appears when install.js reveals it (browser + installable), never in the
+     installed standalone app. */
+  .installbtn[hidden] { display: none; }
+
+  .iosheet { position: fixed; inset: 0; z-index: 80; display: grid; place-items: end center; background: rgba(8,12,20,.5); padding: var(--s5); }
+  .iosheet[hidden] { display: none; }
+  .iosheet__card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow-lg); padding: var(--s6); max-width: 420px; width: 100%; margin-bottom: env(safe-area-inset-bottom); animation: panelin var(--dur) var(--ease); }
+  .iosheet__card h3 { font-size: 1.1rem; font-weight: 750; }
+  .iosheet__card p { color: var(--muted); margin: var(--s2) 0 var(--s4); font-size: .95rem; }
+  .iosheet__steps { display: grid; gap: var(--s3); margin: 0; padding: 0; list-style: none; }
+  .iosheet__steps li { display: flex; gap: var(--s3); align-items: center; font-size: .95rem; }
+  .iosheet__steps .n { flex: none; width: 26px; height: 26px; border-radius: 50%; background: var(--accent-soft); color: var(--accent-strong); display: grid; place-items: center; font-family: var(--mono); font-size: .8rem; font-weight: 700; }
+  .iosheet__steps .shareico { display: inline-flex; vertical-align: -3px; color: var(--accent-strong); }
+  .iosheet__close { margin-top: var(--s5); width: 100%; }

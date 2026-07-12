@@ -9,6 +9,11 @@
   <link rel="icon" href="{% static 'favicon.svg' %}" type="image/svg+xml">
   <link rel="icon" href="{% static 'favicon.ico' %}" sizes="any">
   <link rel="apple-touch-icon" href="{% static 'apple-touch-icon.png' %}">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Push Relay">
 
   <meta name="theme-color" content="#F5F6F8" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#0C1017" media="(prefers-color-scheme: dark)">
@@ -30,6 +35,10 @@
   <div class="wrap bar__inner">
     <span class="brand"><span class="sig" aria-hidden="true"></span>push-relay</span>
     <div class="bar__right">
+      <button class="installbtn" id="installBtn" type="button" hidden>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+        <span id="installBtnLabel">Install app</span>
+      </button>
       <nav class="nav"><a href="/" aria-current="page">Demo</a><a href="/keys">Keys</a><a href="/docs">Docs</a></nav>
       <a class="ghlink" href="https://github.com/bilalhasson/push-relay">View source ↗</a>
     </div>
@@ -374,5 +383,23 @@ curl -X POST https://push-relay.up.railway.app<span class="k">/api/v1/send</span
     syncOnLoad();
   })();
 </script>
+
+<!-- iOS "Add to Home Screen" guide (iOS has no programmatic install) -->
+<div class="iosheet" id="iosInstall" role="dialog" aria-modal="true" aria-label="Add Push Relay to your Home Screen" hidden>
+  <div class="iosheet__card">
+    <h3>Add to Home Screen</h3>
+    <p>iOS installs web apps from the Share menu. Two taps and Push Relay lives on your Home Screen — and can receive notifications.</p>
+    <ol class="iosheet__steps">
+      <li><span class="n">1</span><span>Tap the <b>Share</b> icon
+        <span class="shareico" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12"/><path d="m8 7 4-4 4 4"/><path d="M6 12H5a2 2 0 0 0-2 2v5a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-5a2 2 0 0 0-2-2h-1"/></svg></span>
+        in the toolbar.</span></li>
+      <li><span class="n">2</span><span>Choose <b>Add to Home Screen</b>.</span></li>
+      <li><span class="n">3</span><span>Open Push Relay from the new icon.</span></li>
+    </ol>
+    <button class="btn btn--ghost iosheet__close" type="button" data-close>Got it</button>
+  </div>
+</div>
+
+<script src="{% static 'install.js' %}"></script>
 </body>
 </html>

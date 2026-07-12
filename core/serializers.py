@@ -28,6 +28,11 @@ class NotificationSchema(serializers.Serializer):
         required=False,
         help_text="Per-action click targets, {action: url}. Falls back to url for the body click.",
     )
+    badgeCount = serializers.IntegerField(
+        required=False,
+        min_value=0,
+        help_text="App-icon badge number on installed PWAs (Android/desktop, iOS 16.4+); 0 clears.",
+    )
 
 
 class PushKeysSchema(serializers.Serializer):

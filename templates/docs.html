@@ -482,7 +482,7 @@
   // Send-now / Schedule swaps the example body.
   var SEND_BODIES = {
     now:'{\n  "label": "your-label",\n  "notification": {\n    "title": "Deploy finished",\n    "body": "web @ v1.4.2 is live",\n    "url": "https://example.com/deploys/1421",\n    "icon": "/static/icon-192.png",\n    "badge": "/static/badge-72.png",\n    "image": "/static/og.png",\n    "tag": "deploys",\n    "actions": [\n      { "action": "view", "title": "View deploy" },\n      { "action": "logs", "title": "Logs" }\n    ],\n    "actionUrls": {\n      "view": "https://example.com/deploys/1421",\n      "logs": "https://example.com/deploys/1421/logs"\n    },\n    "badgeCount": 3\n  },\n  "ttl": 3600,\n  "urgency": "high"\n}',
-    sched:'{\n  "label": "your-label",\n  "notification": { "title": "Reminder", "body": "Stand-up in 5 minutes" },\n  "delay_seconds": 300\n}'
+    sched:'{\n  "label": "your-label",\n  "notification": { "title": "Reminder", "body": "Stand-up in 5 minutes", "badgeCount": 1 },\n  "delay_seconds": 300\n}'
   };
   document.querySelectorAll('.seg.exseg[data-ep="send"] button').forEach(function(tab){
     tab.addEventListener('click', function(){

@@ -52,6 +52,7 @@ def test_send_now_builds_payload_and_parses_counts():
         url="/u",
         icon="/i",
         action_urls={"open": "/o"},
+        badge_count=5,
         ttl=60,
         urgency="high",
     )
@@ -63,6 +64,7 @@ def test_send_now_builds_payload_and_parses_counts():
     assert body["label"] == "alerts"
     assert body["notification"]["title"] == "Hi"
     assert body["notification"]["actionUrls"] == {"open": "/o"}  # camelCased on the wire
+    assert body["notification"]["badgeCount"] == 5  # badge_count -> badgeCount
     assert body["ttl"] == 60 and body["urgency"] == "high"
     assert (res.sent, res.removed, res.failed, res.scheduled) == (2, 1, 0, False)
 

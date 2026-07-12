@@ -11,7 +11,8 @@ class Notification:
     """A Web Notification. ``title`` is required; everything else is optional.
 
     ``action_urls`` maps an action id (from ``actions``) to the URL that button opens; it is sent
-    on the wire as ``actionUrls``.
+    on the wire as ``actionUrls``. ``badge_count`` sets the app-icon badge on installed PWAs and is
+    sent as ``badgeCount`` (0 clears it).
     """
 
     title: str
@@ -23,9 +24,10 @@ class Notification:
     tag: str | None = None
     actions: list[dict[str, Any]] | None = None
     action_urls: dict[str, str] | None = None
+    badge_count: int | None = None
 
     def to_payload(self) -> dict[str, Any]:
-        """Serialize to the wire shape (drops ``None``; camelCases ``action_urls``)."""
+        """Serialize to the wire shape: drop ``None``; camelCase ``action_urls``/``badge_count``."""
         out: dict[str, Any] = {}
         for name in ("title", "body", "url", "icon", "badge", "image", "tag", "actions"):
             value = getattr(self, name)
@@ -33,6 +35,8 @@ class Notification:
                 out[name] = value
         if self.action_urls is not None:
             out["actionUrls"] = self.action_urls
+        if self.badge_count is not None:
+            out["badgeCount"] = self.badge_count
         return out
 
 

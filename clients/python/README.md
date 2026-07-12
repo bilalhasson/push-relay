@@ -26,13 +26,14 @@ result = pr.send(
 )
 print(result.sent, result.removed, result.failed)
 
-# rich payload (icon/badge/image, action buttons + per-button URLs)
+# rich payload (icon/badge/image, action buttons + per-button URLs, app-icon badge count)
 pr.send("alerts", Notification(
     title="Deploy finished",
     body="web @ v1.4.2 is live",
     icon="/static/icon-192.png",
     actions=[{"action": "view", "title": "View"}],
     action_urls={"view": "https://example.com/deploys/1421"},
+    badge_count=3,  # sent as badgeCount; shows on the installed PWA icon (0 clears)
 ))
 
 # schedule

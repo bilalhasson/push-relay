@@ -52,6 +52,7 @@ class PushRelay:
         tag: str | None = None,
         actions: list[dict[str, Any]] | None = None,
         action_urls: dict[str, str] | None = None,
+        badge_count: int | None = None,
         ttl: int | None = None,
         urgency: str | None = None,
         send_at: datetime | str | None = None,
@@ -79,6 +80,7 @@ class PushRelay:
                 tag=tag,
                 actions=actions,
                 action_urls=action_urls,
+                badge_count=badge_count,
             )
 
         if isinstance(notification, Notification):
